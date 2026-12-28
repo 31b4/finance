@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { memo, useEffect, useId, useRef, useState } from 'react'
 import type { PointerEvent, ReactNode } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { cn } from '../../lib/utils'
@@ -8,7 +8,17 @@ import { calendarTicks } from './calendar-ticks'
 // Retains the reference's smooth SVG curve, reveal and scrubbing treatment.
 // Readouts use original observations; bounded controls prevent visual overshoot
 // and every missing observation still breaks the line and fill.
-export type AreaChartPoint = { date: string; value: number | null; reference?: number | null; projected?: boolean; marker?: string }
+type Accent = { color: string; weight: number }
+export type AreaChartPoint = {
+  date: string
+  value: number | null
+  reference?: number | null
+  projected?: boolean
+  marker?: string
+  markerColors?: [string, string]
+  // Relative shares of the stroke from the previous observation to this one.
+  accents?: Accent[]
+}
 type Series = { label: string; color: string; dashed?: boolean; step?: boolean }
 type InteractiveAreaChartProps = {
   data: AreaChartPoint[]
@@ -26,6 +36,8 @@ type InteractiveAreaChartProps = {
   activeIndex?: number | null
   onInspect?: (index: number | null) => void
   showTooltip?: boolean
+  plotLegend?: ReactNode
+  getDetails?: (index: number) => { label: string; value: string; color?: string }[]
   // Shares the legend row, so toggling the reference line keeps it in place.
   footer?: ReactNode
 }
@@ -34,7 +46,40 @@ const clamp = (value: number, min: number, max: number) => Math.min(Math.max(val
 const finite = (value: number | null | undefined): value is number => value != null && Number.isFinite(value)
 const fullDate = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
-export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(var(--primary))', title, controls, showChange = false, periodLabel = 'in period', reference, hidden = false, showReadout = false, className, activeIndex, onInspect, showTooltip = true, footer }: InteractiveAreaChartProps) {
+const CurveAccent = memo(function CurveAccent({ id, index, line, base, accents, x1, y1, x2, y2 }: {
+  id: string; index: number; line: string; base: string; accents: Accent[]
+  x1: number; y1: number; x2: number; y2: number
+}) {
+  const parts = accents.filter(part => finite(part.weight) && part.weight > 0)
+  const total = parts.reduce((sum, part) => sum + part.weight, 0)
+  if (!finite(total) || !parts.some(part => part.color !== base)) return null
+
+  // Center each blend on the proportional boundary. Cap its width on both
+  // sides so even a small share retains a stretch of its own color.
+  const stops: { offset: number; color: string }[] = []
+  let offset = 0
+  for (const [i, { color, weight }] of parts.entries()) {
+    const fade = (neighbor?: Accent) => neighbor
+      ? Math.min(0.06, Math.min(weight, neighbor.weight) / total / 3)
+      : Math.min(0.16, weight / total / 3)
+    stops.push({ offset: offset + fade(parts[i - 1]), color })
+    offset += weight / total
+    stops.push({ offset: offset - fade(parts[i + 1]), color })
+  }
+
+  // A day's width can be less than a pixel. Follow the endpoints of the
+  // original curve so even nearly vertical moves show the full transition.
+  return <>
+    <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={x1} y1={y1} x2={x2} y2={y2}>
+      <stop offset={0} stopColor={base} />
+      {stops.map((stop, i) => <stop key={i} offset={stop.offset} stopColor={stop.color} />)}
+      <stop offset={1} stopColor={base} />
+    </linearGradient>
+    <path data-observation={index} d={line} fill="none" stroke={`url(#${id})`} strokeWidth={2} />
+  </>
+})
+
+export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(var(--primary))', title, controls, showChange = false, periodLabel = 'in period', reference, hidden = false, showReadout = false, className, activeIndex, onInspect, showTooltip = true, plotLegend, getDetails, footer }: InteractiveAreaChartProps) {
   const uid = useId().replaceAll(':', '')
   const reduce = useReducedMotion()
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -80,8 +125,11 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
   const x = (i: number) => at(times[i])
   const y = (value: number) => pad.top + (1 - (value - low) / (high - low)) * (bottom - pad.top)
   const ticks = [high, (high + low) / 2, low]
-  const tooltipWidth = Math.min(164, width)
-  const tooltipLeft = inspected === null ? 0 : clamp(x(inspected) - tooltipWidth / 2, 0, Math.max(0, width - tooltipWidth))
+  const details = hasData && !hidden && getDetails ? getDetails(inspected ?? data.length - 1) : []
+  const tooltipWidth = Math.min(details.length ? 238 : 164, width)
+  const tooltipLeft = inspected === null ? 0 : clamp(x(inspected) - tooltipWidth / 2, details.length > 1 ? pad.left : 0, width - tooltipWidth)
+  // Use the roomier side of the plot for multi-row tooltips.
+  const below = details.length > 3 && finite(shown?.value) && y(shown.value) < bottom / 2
   const first = data[0]?.value
   const change = finite(first) && first > 0 && finite(shown?.value) ? (shown.value - first) / first * 100 : null
   const seriesKey = `${data[0]?.date}:${data.at(-1)?.date}:${data.length}`
@@ -90,12 +138,13 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
     .map(tick => ({ key: tick.date, x: at(Date.parse(`${tick.date}T00:00:00Z`)), text: tick.label, major: tick.major }))
 
   const paths = (key: 'value' | 'reference', step = false) => {
-    const segments: { line: string; area: string; single: number | null; projected: boolean }[] = []
+    const segments: { line: string; area: string; single: number | null; projected: boolean; overlays: ReactNode[] }[] = []
     let segment: number[] = []
     const flush = () => {
       if (!segment.length) return
       const first = segment[0], last = segment[segment.length - 1]
       const projected = key === 'value' && !!data[last].projected
+      const overlays: ReactNode[] = []
       const line = `M${x(first)} ${y(data[first][key]!)}` + segment.slice(1).map((i, offset) => {
         if (step || projected) return ` H${x(i)} V${y(data[i][key]!)}`
         const position = offset + 1
@@ -112,9 +161,15 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
         const third = (x2 - x1) / 3
         const c1y = clamp(y1 + tangent1 * third, Math.min(y1, y2), Math.max(y1, y2))
         const c2y = clamp(y2 - tangent2 * third, Math.min(y1, y2), Math.max(y1, y2))
-        return ` C${x1 + third} ${c1y} ${x2 - third} ${c2y} ${x2} ${y2}`
+        const curve = ` C${x1 + third} ${c1y} ${x2 - third} ${c2y} ${x2} ${y2}`
+        const accents = data[i].accents
+        if (key === 'value' && y1 !== y2 && accents?.length) {
+          overlays.push(<CurveAccent key={i} index={i} id={`${uid}-accent-${i}`} base={color} accents={accents}
+            line={`M${x1} ${y1}${curve}`} x1={x1} y1={y1} x2={x2} y2={y2} />)
+        }
+        return curve
       }).join('')
-      segments.push({ line, projected, area: `${line} L${x(last)} ${bottom} L${x(first)} ${bottom} Z`, single: segment.length === 1 ? first : null })
+      segments.push({ line, projected, overlays, area: `${line} L${x(last)} ${bottom} L${x(first)} ${bottom} Z`, single: segment.length === 1 ? first : null })
       segment = []
     }
     data.forEach((point, i) => {
@@ -134,6 +189,12 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
   const scrub = (event: PointerEvent<SVGSVGElement>) => {
     const box = event.currentTarget.getBoundingClientRect()
     if (!data.length || box.width === 0) return
+    // A colored stroke belongs to its closing date, even on the first half
+    // of the curve. Ignore implicit touch capture while dragging across dates.
+    if (event.type === 'pointerdown' || event.pointerType !== 'touch') {
+      const hit = (event.target as Element).closest('[data-observation]')
+      if (hit) return inspect(Number(hit.getAttribute('data-observation')))
+    }
     const target = (event.clientX - box.left) * width / box.width
     let nearest = 0
     for (let i = 1; i < data.length; i++) if (Math.abs(x(i) - target) < Math.abs(x(nearest) - target)) nearest = i
@@ -156,13 +217,16 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
       {controls}
     </div>}
     <div ref={wrapRef} className={cn('relative h-[280px] min-w-0', className)}>
+      {plotLegend && inspected === null && <div className="pointer-events-none absolute inset-x-0 top-1">{plotLegend}</div>}
       <svg width="100%" height="100%" viewBox={`0 0 ${width} ${height}`} role="slider" tabIndex={0}
         aria-label={`${label}. Use arrow keys to inspect dates.`} aria-orientation="horizontal"
         aria-valuemin={0} aria-valuemax={data.length - 1} aria-valuenow={inspected ?? data.length - 1}
-        aria-valuetext={`${fullDate(shown.date)} · ${formatValue(shown.value)}${projectedLabel}${shown.marker ? ' · ' + shown.marker : ''}`}
+        aria-valuetext={[fullDate(shown.date), formatValue(shown.value) + projectedLabel, shown.marker,
+          ...details.map(row => row.label + ' ' + row.value)].filter(Boolean).join(' · ')}
         className="block select-none rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
         style={{ touchAction: 'pan-y', cursor: 'crosshair' }}
-        onPointerMove={scrub} onPointerDown={scrub} onPointerLeave={() => inspect(null)} onPointerCancel={() => inspect(null)}
+        onPointerMove={scrub} onPointerDown={scrub} onPointerCancel={() => inspect(null)}
+        onPointerLeave={event => { if (!getDetails || event.pointerType !== 'touch') inspect(null) }}
         onBlur={() => inspect(null)} onKeyDown={event => {
           let next: number | null
           if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') next = clamp((inspected ?? data.length - 1) - 1, 0, data.length - 1)
@@ -193,22 +257,41 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
           <g data-series="value" clipPath={`url(#${uid}-clip)`}>{paths('value').map((path, i) => <g key={i}>
             <path d={path.area} fill={`url(#${uid}-fill)`} />
             <path d={path.line} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={path.projected ? '5 4' : undefined} />
+            {path.overlays}
             {path.single !== null && <circle cx={x(path.single)} cy={y(data[path.single].value!)} r={3} fill={color} />}
           </g>)}
             {data.map((point, i) => point.marker && finite(point.value) &&
-              <circle key={point.date} cx={x(i)} cy={y(point.value)} r={4}
-                fill="hsl(var(--card))" stroke={color} strokeWidth={2} />)}
+              <g key={point.date} strokeWidth={2} data-observation={point.markerColors ? i : undefined}>
+                {point.markerColors && <circle cx={x(i)} cy={y(point.value)} r={9} fill="transparent" />}
+                <circle cx={x(i)} cy={y(point.value)} r={4} fill="hsl(var(--card))" stroke={point.markerColors?.[0] ?? color} />
+                {point.markerColors && <circle cx={x(i)} cy={y(point.value)} r={4} fill="none"
+                  stroke={point.markerColors[1]} pathLength={2} strokeDasharray="1 1" />}
+              </g>)}
           </g>
           {inspected !== null && <motion.g initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduce ? 0 : 0.15 }} pointerEvents="none">
             <line x1={x(inspected)} x2={x(inspected)} y1={pad.top} y2={bottom} stroke={color} strokeOpacity={0.3} strokeDasharray="3 3" />
-            {finite(shown.value) && <circle cx={x(inspected)} cy={y(shown.value)} r={4.5} fill="hsl(var(--card))" stroke={color} strokeWidth={2} />}
+            {finite(shown.value) && !shown.markerColors && <circle cx={x(inspected)} cy={y(shown.value)} r={4.5} fill="hsl(var(--card))" stroke={color} strokeWidth={2} />}
           </motion.g>}
         </g>
       </svg>
-      {showTooltip && inspected !== null && <motion.div className="pointer-events-none absolute top-0 z-10 max-w-full [&>div]:max-w-full" initial={{ opacity: 0, x: tooltipLeft }} animate={{ opacity: 1, x: tooltipLeft }} transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 42, mass: 0.6, opacity: { duration: 0.15 } }} style={{ width: tooltipWidth, left: 0 }}>
+      {showTooltip && inspected !== null && <motion.div
+        className={cn('pointer-events-none absolute z-10 max-w-full [&>div]:max-w-full', below ? 'bottom-6' : details.length ? '-top-2' : 'top-0')}
+        initial={{ opacity: 0, x: tooltipLeft }} animate={{ opacity: 1, x: tooltipLeft }}
+        transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 42, mass: 0.6, opacity: { duration: 0.15 } }}
+        style={{ width: tooltipWidth, left: 0 }}>
         <div className="rounded-lg border border-border bg-card px-2.5 py-1.5 shadow-sm">
-          <p className="text-[11px] text-muted-foreground">{fullDate(shown.date)}{projectedLabel}</p>
-          <p className="text-sm font-medium tabular-nums" style={{ color }}>{formatValue(shown.value)}</p>
+          {(!showReadout || !details.length) && <>
+            <p className="text-[11px] text-muted-foreground">{fullDate(shown.date)}{projectedLabel}</p>
+            <p className="text-sm font-medium tabular-nums" style={{ color }}>{formatValue(shown.value)}</p>
+          </>}
+          {details.length > 0 && <dl className="space-y-0.5 text-xs tabular-nums">
+            {details.map(row => <div key={row.label} className={cn('flex flex-wrap items-baseline justify-between gap-x-2', !row.color && 'border-t border-border pt-0.5')}>
+              <dt className="inline-flex items-center gap-1.5 text-muted-foreground">
+                {row.color && <span className="size-1.5 rounded-full" style={{ background: row.color }} />}{row.label}
+              </dt>
+              <dd className="ml-auto font-medium">{row.value}</dd>
+            </div>)}
+          </dl>}
         </div>
       </motion.div>}
     </div>

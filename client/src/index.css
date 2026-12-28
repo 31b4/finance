@@ -113,6 +113,7 @@
   --success-foreground: 144 80% 10%;
   --forecast: 256 80% 80%;
   --cash-flow-income: 176 49% 57%;
+  --cash-investing: 45 94% 54%;
   
   --border: 213.75 80% 11.765%;
   --input: 215.625 94.118% 6.667%;
@@ -248,6 +249,7 @@
   --destructive: 0 57% 50%;
   --success: 146 65% 32%;
   --cash-flow-income: 176 60% 34%;
+  --cash-investing: 39 94% 39%;
   --forecast: 262 65% 50%;
 }
 .finance-app { position:relative; height:100dvh; overflow:hidden; filter:var(--app-color-filter, none); }
@@ -425,6 +427,8 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 
 /* Red surfaces and primary charts retain semantic status/category colors. */
 :root.theme-redfilter {
+  /* Keep the cash baseline distinct from red spending highlights. */
+  --cash-line: color-mix(in srgb, hsl(var(--foreground)) 80%, hsl(var(--primary)));
   --canvas: 0 42% 4.7%;
   --background: 0 40% 6%;
   --foreground: 0 100% 95%;

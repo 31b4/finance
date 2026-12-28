@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NetWorthTrendChart } from './NetWorthTrendChart'
 import { buildCashBalanceMonthComparison, buildCashBalanceYearComparison } from './cash-balance-comparison'
@@ -146,5 +146,55 @@ describe('Cash Balance Trend comparison', () => {
     expect(screen.getByTestId('axis-day')).toHaveTextContent('Jan,Mar,May,Jul,Sep,Nov')
     expect(screen.getByText('Oct 13 vs Oct 13 · latest shared day')).toBeInTheDocument()
     expect(within(screen.getByTestId('tooltip')).getByText('+200 HUF (+20.0%)')).toBeInTheDocument()
+  })
+})
+
+describe('Cash Balance Trend highlights', () => {
+  const quiet = { income: 0, expenses: 0, invested: 0, sold: 0, transfers: 0 }
+  const closes = [
+    { ...data[0], balance: 1000000 },
+    { ...data[1], balance: 700000, activity: { ...quiet, expenses: -200000, invested: -100000 } },
+    { ...data[1], date: '2026-10-14', balance: 700000, activity: { ...quiet, income: 500000, invested: -500000 } },
+  ]
+  beforeEach(() => { state.privacyMode = 'visible' })
+
+  it('explains mixed drops and offsetting activity on the original closes, including by keyboard', async () => {
+    const { container, rerender } = render(<NetWorthTrendChart data={closes} masterCurrency="HUF" comparison={comparison()} />)
+    const slider = screen.getByRole('slider')
+    const key = screen.getByRole('group', { name: 'Large cash movements' })
+    expect(key).toHaveTextContent('IncomeSpendingInvesting')
+    expect(container.querySelectorAll('path[data-observation]')).toHaveLength(1)
+    expect(container.querySelector('path[data-observation="1"]')).toBeInTheDocument()
+    expect(container.querySelector('g[data-observation="2"]')).toBeInTheDocument()
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+    expect(slider).toHaveAttribute('aria-valuetext', expect.stringContaining('Spending −200 000 HUF · Invested −100 000 HUF · Net change −300 000 HUF'))
+    await waitFor(() => expect(screen.getByText('−200 000 HUF')).toBeVisible())
+    expect(screen.getByText('−100 000 HUF')).toBeVisible()
+    fireEvent.keyDown(slider, { key: 'End' })
+    expect(slider).toHaveAttribute('aria-valuetext', expect.stringContaining('Income +500 000 HUF · Invested −500 000 HUF · Net change 0 HUF'))
+    expect(screen.getByText('0 HUF')).toBeVisible()
+    fireEvent.keyDown(slider, { key: 'Escape' })
+    expect(screen.queryByText('Net change')).toBeNull()
+    toggle()
+    expect(screen.queryByRole('group', { name: 'Large cash movements' })).toBeNull()
+    expect(container.querySelector('[data-observation]')).toBeNull()
+    toggle()
+    state.privacyMode = 'hidden'
+    rerender(<NetWorthTrendChart data={closes} masterCurrency="HUF" comparison={comparison()} />)
+    expect(container.querySelector('svg')).toBeNull()
+    expect(container).not.toHaveTextContent(/HUF|Investing|Spending/)
+  })
+
+  it('inspects the closing date when tapping the start of a highlighted stroke or an offset ring', async () => {
+    const { container } = render(<NetWorthTrendChart data={closes} masterCurrency="HUF" />)
+    const slider = screen.getByRole('slider')
+    vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 640, 240))
+    fireEvent.pointerDown(container.querySelector('path[data-observation]')!, { clientX: 55, pointerType: 'touch' })
+    fireEvent.pointerLeave(slider, { pointerType: 'touch' })
+    await waitFor(() => expect(screen.getByText('−300 000 HUF')).toBeVisible())
+    fireEvent.pointerDown(container.querySelector('g[data-observation] circle')!, { pointerType: 'touch' })
+    expect(screen.getByText('0 HUF')).toBeVisible()
+    fireEvent.blur(slider)
+    expect(screen.queryByText('Net change')).toBeNull()
   })
 })

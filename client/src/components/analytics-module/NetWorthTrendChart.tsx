@@ -1,9 +1,10 @@
-import { memo, useId, useState } from 'react'
+import { memo, useId, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { InteractiveAreaChart } from '../common/interactive-area-chart'
 import { usePrivacy } from '../../context/PrivacyContext'
 import { cn } from '../../lib/utils'
 import type { TrendDataPoint } from './types'
+import { cashActivityDetails, cashChartPoints, cashLine, highlightKey } from './cash-balance-highlights'
 import { CashBalanceComparisonChart } from './CashBalanceComparisonChart'
 import type { CashBalanceComparison } from './cash-balance-comparison'
 
@@ -25,6 +26,8 @@ export const NetWorthTrendChart = memo(function NetWorthTrendChart({ data, maste
   const unavailableReason = comparisonDisabledReason || comparison?.unavailableReason
   const comparing = compare && comparison !== undefined && !unavailableReason
   const hidden = privacyMode === 'hidden'
+  const points = useMemo(() => hidden || comparing ? [] : cashChartPoints(data), [data, hidden, comparing])
+  const hasHighlights = points.some(point => point.accents || point.marker)
   // A single upcoming payment can be the only known close for a future period.
   const showSeries = data.length > 1 || !!data[0]?.projected
   const chartHeight = 'h-[240px] sm:h-[280px] xl:grow'
@@ -57,12 +60,18 @@ export const NetWorthTrendChart = memo(function NetWorthTrendChart({ data, maste
       {comparison && <div className="mt-3 flex flex-wrap items-center justify-end gap-2">{buttons}</div>}
     </div>
     : showSeries ? <InteractiveAreaChart
-      data={data.map(point => ({ date: point.date, value: point.balance, reference: point.smoothed, projected: point.projected }))}
+      data={points} color={cashLine}
+      getDetails={index => cashActivityDetails(data[index].activity, masterCurrency)}
+      plotLegend={hasHighlights && <div role="group" aria-label="Large cash movements" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground sm:gap-x-5 sm:text-xs">
+        {highlightKey.map(({ label, color }) => <span key={label} className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="size-2 rounded-full" style={{ background: color }} />{label}
+        </span>)}
+      </div>}
       label="Cash balance" title={title} controls={controls} periodLabel={periodLabel}
       formatValue={value => value === null ? 'Unavailable' : `${value.toLocaleString('hu-HU', { maximumFractionDigits: 2 })} ${masterCurrency}`}
       reference={showTrend ? { label: 'Trend', color: 'hsl(var(--muted-foreground))', dashed: true } : undefined}
       showReadout showChange={!data[0]?.projected}
-      className={chartHeight}
+      className={cn(chartHeight, '[&>svg]:overflow-visible')}
       footer={buttons}
     /> : <><h3 className="text-[13px] text-muted-foreground">{title}</h3><div className="flex h-[280px] grow items-center justify-center text-sm text-muted-foreground">Need more data points to show trend</div></>}
     {!comparing && !showSeries && (comparison || !hidden) && <div className="mt-3 flex flex-wrap items-center justify-end gap-2">{buttons}</div>}

@@ -141,6 +141,8 @@ Dashboard list filters narrow the payment count and posted net. A split remains 
 
 Analytics compares the current month or year through today with the same calendar cutoff in the preceding period, capped at its last day. Completed periods compare in full. Comparisons require posted history reaching the start of the earlier period. Green income and red expense cards distinguish the two flows. Net flow follows its sign and stays neutral at zero or when hidden.
 
+**Cash Balance Trend** keeps daily closing balances in every range. Large moves fade through green for income, red for spending and amber for linked investment purchases or sales. A move qualifies when it reaches both 8% of the range of actual balances in view and 2% of the largest absolute balance. Cash transfers keep the base color. On a mixed day the colors show relative amounts in the direction of the move. Purchases and sales offset each other first. A green and amber ring marks large income and investment purchases that nearly cancel out. Hover, tap or use the arrow keys to see the amounts behind a close.
+
 Open **Income**, **Expenses** or **Net flow** to expand a comparison. The dashed line and left button represent the earlier period. The solid line and right button represent the selected period, whose entries appear first. All Time and Projected reviews show a single period.
 
 Hover over the chart or use the arrow keys to preview the entries behind a change. Month view shows one day at a time and Year view shows one month. Click, tap or press Enter to pin a point while you search its entries. Switch periods to inspect the same day or month in the other period. Select **Show all** or press Escape to clear the pin.
