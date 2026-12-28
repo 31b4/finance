@@ -87,41 +87,62 @@ describe('InteractiveAreaChart', () => {
     expect(offsets.every((offset, i) => !i || offset > offsets[i - 1])).toBe(true)
     expect((offsets[2] + offsets[3]) / 2).toBeCloseTo(2 / 3)
 
-    const fill = primary.querySelector('linearGradient[y2="0"]')!
-    const fillStops = [...fill.querySelectorAll('stop')]
-    expect(fillStops.map(stop => stop.getAttribute('stop-color'))).toEqual(stops.map(stop => stop.getAttribute('stop-color')))
-    const positions = fillStops.map(stop => Number(stop.getAttribute('offset')))
-    const width = Number(fill.getAttribute('x2')) - Number(fill.getAttribute('x1'))
-    expect((positions[5] - positions[0]) * width).toBeGreaterThan(1)
-    expect(positions.every((p, i) => p >= 0 && p <= 1 && (!i || p > positions[i - 1]))).toBe(true)
+    const [red, gold] = primary.querySelectorAll('ellipse')
+    const hues = primary.querySelectorAll('radialGradient')
+    expect([...hues].map(hue => hue.firstElementChild!.getAttribute('stop-color'))).toEqual(['red', 'gold'])
+    expect(red).toHaveAttribute('fill', `url(#${hues[0].id})`)
+    expect(gold).toHaveAttribute('fill', `url(#${hues[1].id})`)
+    expect(Number(red.getAttribute('cy'))).toBeLessThan(Number(gold.getAttribute('cy')))
+    expect(Number(gold.getAttribute('rx'))).toBeGreaterThan(1)
+    const area = (spot: Element) => Number(spot.getAttribute('rx')) * Number(spot.getAttribute('ry'))
+    expect(area(red) / area(gold)).toBeCloseTo(2)
   })
 
-  it('fades the actual area to transparent at the baseline and keeps adjacent highlights in date order', () => {
+  it('clips the dotted fill to each actual area and fades the dots out at the baseline', () => {
     const accents = [{ color: 'red', weight: 2 }, { color: 'gold', weight: 1 }]
     const data = [200, 150, 100, null, 200, 125, 100].map((value, i) => ({
       date: '2026-10-0' + (i + 1), value, accents, projected: i === 6,
     }))
     const { container, rerender } = render(<InteractiveAreaChart {...props} data={data} />)
-    const mask = container.querySelector('mask')!
-    const fade = container.querySelector('defs linearGradient')!
-    expect(mask.querySelector('rect')).toHaveAttribute('fill', `url(#${fade.id})`)
-    expect(fade).toHaveAttribute('y1', '0')
-    expect(fade).toHaveAttribute('y2', '1')
-    expect(fade.lastElementChild).toHaveAttribute('stop-opacity', '0')
-    const areas = container.querySelectorAll('[data-series=value] path[mask]')
-    expect(areas).toHaveLength(2)
-    for (const [i, area] of areas.entries()) {
-      const gradient = area.parentElement!.querySelector('linearGradient[y2="0"]')!
-      expect(area).toHaveAttribute('fill', `url(#${gradient.id})`)
-      expect(area).toHaveAttribute('mask', `url(#${mask.id})`)
-      expect(gradient.querySelectorAll('stop[stop-color=red]')).toHaveLength(i === 0 ? 4 : 2)
-      const offsets = [...gradient.querySelectorAll('stop')].map(stop => Number(stop.getAttribute('offset')))
-      expect(offsets.every((p, j) => !j || p >= offsets[j - 1])).toBe(true)
+    const layers = container.querySelectorAll('[data-series=value] g[pointer-events=none]')
+    expect(layers).toHaveLength(2)
+    for (const [i, layer] of layers.entries()) {
+      const shape = layer.querySelector('mask path')!
+      const area = layer.parentElement!.querySelector('path')!
+      expect(shape).toHaveAttribute('d', area.getAttribute('d'))
+      expect(layer.querySelector('g[mask]')).toHaveAttribute('mask', `url(#${shape.parentElement!.id})`)
+      const pattern = layer.querySelector('pattern')!
+      expect(pattern.querySelectorAll('circle')).toHaveLength(1)
+      expect(layer.querySelector('mask rect')).toHaveAttribute('fill', `url(#${pattern.id})`)
+      const fade = layer.querySelector('linearGradient')!
+      expect(shape).toHaveAttribute('fill', `url(#${fade.id})`)
+      expect(fade).toHaveAttribute('y1', '0')
+      expect(fade).toHaveAttribute('y2', '1')
+      expect(fade.lastElementChild).toHaveAttribute('stop-opacity', '0')
+      expect(layer.querySelectorAll('radialGradient')).toHaveLength(2)
+      expect(layer.querySelectorAll('ellipse')).toHaveLength(i === 0 ? 4 : 2)
     }
-    expect(container.querySelector('filter')).toBeNull()
-    expect(container.querySelector('path[stroke-dasharray="5 4"]')!.parentElement!.querySelector('path[mask]')).toBeNull()
+    expect(container.querySelector('path[stroke-dasharray="5 4"]')!.parentElement!.querySelector('pattern')).toBeNull()
     rerender(<InteractiveAreaChart {...props} />)
-    expect(container.querySelector('mask, path[mask]')).toBeNull()
+    expect(container.querySelector('pattern, mask, ellipse')).toBeNull()
+  })
+
+  it('keeps ordinary transfer shares neutral and softens tightly spaced highlights', () => {
+    const accents = [{ color: 'green', weight: 1 }, { color: 'blue', weight: 1 }]
+    const data = Array.from({ length: 31 }, (_, i) => ({
+      date: `2026-10-${String(i + 1).padStart(2, '0')}`, value: i, accents,
+    }))
+    const { container, rerender } = render(<InteractiveAreaChart {...props} color="blue" data={data.slice(0, 2)} />)
+    const size = () => Number(container.querySelector('ellipse')!.getAttribute('rx'))
+    const sparse = size()
+    rerender(<InteractiveAreaChart {...props} color="blue" data={data} />)
+    expect(container.querySelectorAll('ellipse')).toHaveLength(30)
+    expect(container.querySelectorAll('pattern')).toHaveLength(1)
+    expect(container.querySelectorAll('radialGradient')).toHaveLength(1)
+    expect(container.querySelector('radialGradient stop')).toHaveAttribute('stop-color', 'green')
+    expect(size()).toBeLessThan(sparse)
+    rerender(<InteractiveAreaChart {...props} color="blue" data={data} hidden />)
+    expect(container.querySelector('svg')).toBeNull()
   })
 
   it('only accents actual moves and preserves gaps, flat closes, trend and projections', () => {
@@ -133,7 +154,7 @@ describe('InteractiveAreaChart', () => {
     ].map(point => ({ ...point, accents }))
     const { container } = render(<InteractiveAreaChart {...props} data={data} reference={{ label: 'Trend', color: 'gray' }} />)
     expect(container.querySelectorAll('path[data-observation]')).toHaveLength(1)
-    expect(container.querySelectorAll('[data-series=value] stop[stop-color=green]')).toHaveLength(4)
+    expect(container.querySelectorAll('[data-series=value] ellipse')).toHaveLength(1)
     expect(container.querySelectorAll('[data-series=value] path[stroke-dasharray="5 4"]')).toHaveLength(1)
     expect(container.querySelectorAll('[data-series=reference] path[stroke=gray]')).toHaveLength(2)
     expect(container.innerHTML).not.toMatch(/NaN|Infinity/)

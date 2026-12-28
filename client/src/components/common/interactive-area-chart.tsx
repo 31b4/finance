@@ -47,52 +47,85 @@ const finite = (value: number | null | undefined): value is number => value != n
 const fullDate = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
 type ColorStop = { offset: number; color: string }
+type Tint = { color: string; center: number; share: number }
 type CurveAccent = {
-  index: number; line: string; stops: ColorStop[]
+  index: number; line: string; stops: ColorStop[]; tints: Tint[]
   x1: number; y1: number; x2: number; y2: number
 }
 
-function accentStops(accents: Accent[], base: string): ColorStop[] {
+function accentColors(accents: Accent[], base: string) {
   const parts = accents.filter(part => finite(part.weight) && part.weight > 0)
   const total = parts.reduce((sum, part) => sum + part.weight, 0)
-  if (!finite(total) || !parts.some(part => part.color !== base)) return []
+  if (!finite(total) || !parts.some(part => part.color !== base)) return null
 
   // Center each blend on the proportional boundary. Cap its width on both
   // sides so even a small share retains a stretch of its own color.
   const stops = [{ offset: 0, color: base }]
+  const tints: Tint[] = []
   let offset = 0
   for (const [i, { color, weight }] of parts.entries()) {
+    const share = weight / total
+    if (color !== base) tints.push({ color, center: offset + share / 2, share })
     const fade = (neighbor?: Accent) => neighbor
       ? Math.min(0.06, Math.min(weight, neighbor.weight) / total / 3)
       : Math.min(0.16, weight / total / 3)
     stops.push({ offset: offset + fade(parts[i - 1]), color })
-    offset += weight / total
+    offset += share
     stops.push({ offset: offset - fade(parts[i + 1]), color })
   }
 
   stops.push({ offset: 1, color: base })
-  return stops
+  return { stops, tints }
 }
 
-// Project the stroke colors down into the area. Give subpixel days enough
-// width to read and end each transition halfway to the next highlighted move.
-function fillStops(moves: CurveAccent[], left: number, width: number): ColorStop[] {
-  const feather = clamp(width * 0.04, 8, 24)
-  return moves.flatMap(({ x1, x2, stops }, i) => {
-    const previous = moves[i - 1], next = moves[i + 1]
-    const start = Math.max(x1 - feather, previous ? (previous.x2 + x1) / 2 : left)
-    const end = Math.min(x2 + feather, next ? (x2 + next.x1) / 2 : left + width)
-    const from = (start + x1) / 2, to = (end + x2) / 2
-    return stops.map(({ offset, color }) => {
-      const position = offset === 0 ? start : offset === 1 ? end : from + offset * (to - from)
-      return { offset: (position - left) / width, color }
-    })
-  })
+// A repeating dot pattern keeps the number of SVG elements independent of
+// screen resolution. Each continuous run fades out at its own baseline.
+function MovementFill({ id, area, moves, color, width, height }: {
+  id: string; area: string; moves: CurveAccent[]; color: string; width: number; height: number
+}) {
+  const colors = [...new Set(moves.flatMap(move => move.tints.map(tint => tint.color)))]
+  const spacing = width / moves.length
+  const radius = clamp(spacing, 11, Math.min(78, width * 0.18))
+  const strength = clamp(0.47 + spacing / 150, 0, 1)
+  return <g pointerEvents="none">
+    <defs>
+      <pattern id={`${id}-grid`} patternUnits="userSpaceOnUse" width={3.5} height={3.5}>
+        <circle cx={1.75} cy={1.75} r={0.83} fill="white" />
+      </pattern>
+      <linearGradient id={`${id}-depth`} x1="0" x2="0" y1="0" y2="1">
+        <stop offset={0} stopColor="white" />
+        <stop offset={0.32} stopColor="white" stopOpacity={0.94} />
+        <stop offset={0.62} stopColor="white" stopOpacity={0.65} />
+        <stop offset={1} stopColor="white" stopOpacity={0} />
+      </linearGradient>
+      <mask id={`${id}-dots`}>
+        <rect width="100%" height="100%" fill={`url(#${id}-grid)`} />
+      </mask>
+      <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
+        <path d={area} fill={`url(#${id}-depth)`} mask={`url(#${id}-dots)`} />
+      </mask>
+      {colors.map((hue, i) => <radialGradient key={hue} id={`${id}-tint-${i}`}>
+        <stop offset={0} stopColor={hue} stopOpacity={0.62} />
+        <stop offset={0.32} stopColor={hue} stopOpacity={0.47} />
+        <stop offset={0.72} stopColor={hue} stopOpacity={0.125} />
+        <stop offset={1} stopColor={hue} stopOpacity={0} />
+      </radialGradient>)}
+    </defs>
+    <g mask={`url(#${id})`}>
+      <rect width="100%" height="100%" fill={color} opacity={0.15} />
+      {moves.map(({ index, tints, x1, x2, y1, y2 }) => tints.map(({ center, share, color: hue }, i) => {
+        // Keep each tint centered on its part of the move, including steep
+        // mixed days. Scaling both radii by sqrt(share) weights the area.
+        const scale = Math.sqrt(share)
+        const cx = x1 + (x2 - x1) * center
+        const cy = y1 + (y2 - y1) * center + Math.min(11, height * 0.065) * scale
+        return <ellipse key={`${index}-${i}`} cx={cx} cy={cy} rx={radius * scale}
+          ry={(Math.abs(y2 - y1) / 2 + height * 0.36) * scale}
+          fill={`url(#${id}-tint-${colors.indexOf(hue)})`} opacity={strength * scale} />
+      }))}
+    </g>
+  </g>
 }
-
-const baseFillOpacity = 0.18
-const renderStops = (stops: ColorStop[], fillBase?: string) => stops.map(({ offset, color }, i) =>
-  <stop key={i} offset={offset} stopColor={color} stopOpacity={fillBase ? (color === fillBase ? baseFillOpacity : 0.28) : undefined} />)
 
 export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(var(--primary))', title, controls, showChange = false, periodLabel = 'in period', reference, hidden = false, showReadout = false, className, activeIndex, onInspect, showTooltip = true, plotLegend, getDetails, footer }: InteractiveAreaChartProps) {
   const uid = useId().replaceAll(':', '')
@@ -179,8 +212,8 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
         const curve = ` C${x1 + third} ${c1y} ${x2 - third} ${c2y} ${x2} ${y2}`
         const accents = data[i].accents
         if (key === 'value' && y1 !== y2 && accents?.length) {
-          const stops = accentStops(accents, color)
-          if (stops.length) overlays.push({ index: i, stops, line: `M${x1} ${y1}${curve}`, x1, y1, x2, y2 })
+          const colors = accentColors(accents, color)
+          if (colors) overlays.push({ index: i, ...colors, line: `M${x1} ${y1}${curve}`, x1, y1, x2, y2 })
         }
         return curve
       }).join('')
@@ -202,29 +235,25 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
   }
 
   // Inspection moves the cursor and readout without rebuilding every color stop.
-  const { valueSeries, hasAccents } = useMemo(() => {
-    const valuePaths = hidden ? [] : paths('value')
-    const valueSeries = valuePaths.map((path, i) => {
-      const fill = `${uid}-colors-${i}`
+  const valueSeries = useMemo(() => {
+    if (hidden) return null
+    return paths('value').map((path, i) => {
       const shaded = path.overlays.length > 0
       return <g key={i} strokeWidth={2}>
-        {shaded && <linearGradient id={fill} gradientUnits="userSpaceOnUse" x1={pad.left} x2={pad.left + innerWidth} y1={0} y2={0}>
-          {renderStops(fillStops(path.overlays, pad.left, innerWidth), color)}
-        </linearGradient>}
-        <path d={path.area} fill={`url(#${shaded ? fill : uid + '-fill'})`} fillOpacity={shaded ? undefined : baseFillOpacity}
-          mask={shaded ? `url(#${uid}-fade)` : undefined} />
+        <path d={path.area} fill={`url(#${uid}-fill)`} fillOpacity={shaded ? 0.115 : 0.18} />
+        {shaded && <MovementFill id={`${uid}-colors-${i}`} area={path.area} moves={path.overlays}
+          color={color} width={innerWidth} height={bottom - pad.top} />}
         <path d={path.line} fill="none" stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={path.projected ? '5 4' : undefined} />
         {/* Follow the actual endpoints on the line, even on nearly vertical days. */}
         {path.overlays.map(({ index, line, x1, y1, x2, y2, stops }) => <g key={index}>
           <linearGradient id={`${uid}-accent-${index}`} gradientUnits="userSpaceOnUse" x1={x1} y1={y1} x2={x2} y2={y2}>
-            {renderStops(stops)}
+            {stops.map((stop, i) => <stop key={i} offset={stop.offset} stopColor={stop.color} />)}
           </linearGradient>
           <path data-observation={index} d={line} fill="none" stroke={`url(#${uid}-accent-${index})`} />
         </g>)}
         {path.single !== null && <circle cx={x(path.single)} cy={y(data[path.single].value!)} r={3} fill={color} />}
       </g>
     })
-    return { valueSeries, hasAccents: valuePaths.some(path => path.overlays.length) }
   }, [data, color, uid, hidden, innerWidth, bottom, low, high])
 
   const scrub = (event: PointerEvent<SVGSVGElement>) => {
@@ -285,11 +314,6 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
             <stop offset="0%" stopColor={color} />
             <stop offset="100%" stopColor={color} stopOpacity={0} />
           </linearGradient>
-          {/* Apply the same vertical fade to the ordinary and multicolor areas. */}
-          {hasAccents && <mask id={`${uid}-fade`}
-            maskContentUnits="objectBoundingBox" style={{ maskType: 'alpha' }}>
-            <rect width="1" height="1" fill={`url(#${uid}-fill)`} />
-          </mask>}
         </defs>
         <g aria-hidden="true">
           {ticks.map((value, i) => <g key={i}>
