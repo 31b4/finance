@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import type { ChartCoordinate } from '../common/balance-curve'
 import { accentColors } from '../common/chart-accents'
 import { cashColors, cashLine } from './cash-balance-highlights'
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, ChevronLeft, ChevronRight, Diamond, TrendingUp } from 'lucide-react'
@@ -15,7 +16,7 @@ const sources = { scheduled: 'Scheduled', inferred: 'Estimated from history', pl
 
 export type EventDay = {
   timestamp: number; label: string; expected: number; events: ForecastEvent[]
-  previous: { x: number; y: number }
+  range: [number, number]
 }
 
 export function ForecastColorKey({ days }: { days: EventDay[] }) {
@@ -34,19 +35,19 @@ function signedAmount(amount: number) {
 // Recharts supplies the scaled endpoints of the actual daily line segment.
 // As in Cash Balance Trend, mix only contributions in the direction of the
 // close. Counterflows remain in the details without inventing intraday peaks.
-export function EventSegment({ x1, y1, x2, y2, day, selected, onSelect, onHover }: {
-  x1?: number; y1?: number; x2?: number; y2?: number
+export function EventSegment({ from, to, command, day, selected, onSelect, onHover }: {
+  from: ChartCoordinate; to: ChartCoordinate; command: string
   day: EventDay; selected: boolean; onSelect: () => void; onHover: (day?: EventDay) => void
 }) {
   const id = useId()
-  const direction = Math.sign(day.expected - day.previous.y)
+  const direction = Math.sign(from.y - to.y) // SVG y increases downwards.
   const weights = new Map<string, number>()
   for (const event of day.events) {
     const color = categories[event.kind].color
     if (Math.sign(event.amount) === direction) weights.set(color, (weights.get(color) ?? 0) + Math.abs(event.amount))
   }
   const colors = accentColors(Array.from(weights, ([color, weight]) => ({ color, weight })), 'hsl(var(--forecast))')
-  const line = { x1, y1, x2, y2 }
+  const path = `M${from.x} ${from.y}${command}`
   return <g role="button" tabIndex={0} aria-label={day.label + ' · ' + day.events.map(event => event.label).join(', ')}
     aria-pressed={selected} className="group cursor-pointer outline-none" onClick={onSelect}
     onPointerEnter={event => { if (event.pointerType === 'mouse') onHover(day) }} onPointerLeave={() => onHover()}
@@ -56,20 +57,12 @@ export function EventSegment({ x1, y1, x2, y2, day, selected, onSelect, onHover 
         onSelect()
       }
     }}>
-    {colors && <>
-      <linearGradient id={id} gradientUnits="userSpaceOnUse" {...line}>
-        {colors.stops.map((stop, i) => <stop key={i} offset={stop.offset} stopColor={stop.color} />)}
-      </linearGradient>
-      <line {...line} stroke={`url(#${id})`} strokeWidth={3} strokeLinecap="round" />
-    </>}
-    <line {...line} stroke="transparent" strokeWidth={12} />
-    <circle cx={x2} cy={y2} r={10} fill="transparent" className="group-focus-visible:stroke-foreground" />
-    {selected && <circle cx={x2} cy={y2} r={8} fill="none" stroke="hsl(var(--foreground))" strokeOpacity={0.7} />}
-    {day.events.slice(0, 3).map((event, index) => {
-      const color = categories[event.kind].color
-      return <circle key={index} cx={x2} cy={y2} transform={`translate(${-index * 7} 0)`} r={3}
-        fill={event.source === 'scheduled' ? color : 'hsl(var(--card))'} stroke={color} strokeWidth={2} />
-    })}
+    {colors && <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={from.x} y1={from.y} x2={to.x} y2={to.y}>
+      {colors.stops.map((stop, i) => <stop key={i} offset={stop.offset} stopColor={stop.color} />)}
+    </linearGradient>}
+    <path d={path} stroke={colors ? `url(#${id})` : 'hsl(var(--forecast))'} strokeWidth={selected ? 3.5 : 2.5}
+      className="group-focus-visible:stroke-foreground" />
+    <path d={path} stroke="transparent" strokeWidth={14} strokeLinecap="round" />
   </g>
 }
 
@@ -91,13 +84,7 @@ export function ForecastEvents({ days, selected, onSelect }: {
   const button = 'grid size-8 place-items-center rounded-lg border bg-card hover:bg-secondary disabled:opacity-40'
   return <section aria-label="Forecast events" className="mt-4 rounded-xl border bg-background/40">
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-3 py-2 sm:px-4">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h4 className="text-sm font-semibold">Forecast events</h4>
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-current" />Scheduled</span>
-          <span className="flex items-center gap-1.5"><span className="size-2 rounded-full border-2 border-current" />Estimated or planned</span>
-        </div>
-      </div>
+      <h4 className="text-sm font-semibold">Forecast events</h4>
       <div className="flex items-center gap-2 max-sm:w-full max-sm:justify-between">
         <button type="button" className={button} aria-label="Previous forecast event date" disabled={!selected} onClick={() => onSelect(selected - 1)}><ChevronLeft className="size-4" /></button>
         <span className="min-w-36 text-center text-xs font-medium tabular-nums">{day.label} <span className="ml-1 text-muted-foreground">{selected + 1} / {days.length}</span></span>
@@ -106,6 +93,10 @@ export function ForecastEvents({ days, selected, onSelect }: {
     </div>
     <div aria-live="polite" aria-atomic="true">
       <span className="sr-only">{day.label}</span>
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b px-3 py-2 text-xs tabular-nums text-muted-foreground sm:px-4">
+        <span>Expected cash <strong className="font-semibold text-foreground">{day.expected.toLocaleString('hu-HU')} HUF</strong></span>
+        <span>Possible range {day.range[0].toLocaleString('hu-HU')} – {day.range[1].toLocaleString('hu-HU')} HUF</span>
+      </div>
       <ul className="max-h-72 divide-y overflow-y-auto px-3 sm:px-4" key={day.timestamp}>
         {day.events.map((event, index) => {
           const { icon: Icon, label, color } = categories[event.kind]

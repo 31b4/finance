@@ -3,6 +3,7 @@ import type { PointerEvent, ReactNode } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { cn } from '../../lib/utils'
 import { accentColors, type Accent, type ColorStop, type Tint } from './chart-accents'
+import { balanceControls, curveCommand } from './balance-curve'
 import { calendarTicks } from './calendar-ticks'
 
 // Adapted from EasyUI's Interactive Area Chart (MIT; see licenses/easyui.txt).
@@ -172,17 +173,11 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
         const before = segment[Math.max(0, position - 2)], previous = segment[position - 1]
         const after = segment[Math.min(segment.length - 1, position + 1)]
         const x1 = x(previous), x2 = x(i), y1 = y(data[previous][key]!), y2 = y(data[i][key]!)
-        const slope = (y2 - y1) / (x2 - x1 || 1)
-        const beforeSlope = before === previous ? slope : (y1 - y(data[before][key]!)) / (x1 - x(before) || 1)
-        const afterSlope = after === i ? slope : (y(data[after][key]!) - y2) / (x(after) - x2 || 1)
-        // Bound the smooth Bezier controls to this interval, so the curve has
-        // no invented peaks and stays horizontal at plateaus and turning points.
-        const tangent1 = beforeSlope * slope <= 0 ? 0 : (beforeSlope + slope) / 2
-        const tangent2 = afterSlope * slope <= 0 ? 0 : (afterSlope + slope) / 2
-        const third = (x2 - x1) / 3
-        const c1y = clamp(y1 + tangent1 * third, Math.min(y1, y2), Math.max(y1, y2))
-        const c2y = clamp(y2 - tangent2 * third, Math.min(y1, y2), Math.max(y1, y2))
-        const curve = ` C${x1 + third} ${c1y} ${x2 - third} ${c2y} ${x2} ${y2}`
+        const end = { x: x2, y: y2 }
+        const controls = balanceControls({ x: x1, y: y1 }, end,
+          before === previous ? undefined : { x: x(before), y: y(data[before][key]!) },
+          after === i ? undefined : { x: x(after), y: y(data[after][key]!) })
+        const curve = curveCommand(...controls, end)
         const accents = data[i].accents
         if (key === 'value' && y1 !== y2 && accents?.length) {
           const colors = accentColors(accents, color)
