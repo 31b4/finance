@@ -1,3 +1,5 @@
+import { forecastConfidence, forecastKinds, forecastSources, maxForecastEvents } from '../../shared/forecast-events'
+import { eventInstructions, pathInstructions } from './forecast-instructions'
 import { FinanceService } from './finance-service'
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const
@@ -47,6 +49,7 @@ const CASH_BALANCE_PATH_POINT = {
   type: 'object', required: ['day', 'low', 'expected', 'high'],
   properties: {
     day: { type: 'integer', minimum: 0, maximum: 90 },
+    ordinary_spending: { type: 'number', minimum: 0, description: 'Nonnegative HUF baseline spending on a marked day only. Exclude all scheduled and annotated movements.' },
     ...OUTLOOK_RANGE.properties,
   }, additionalProperties: false,
 } as const
@@ -202,7 +205,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'get_financial_outlook_context',
     title: 'Get financial outlook context',
-    description: 'Start every AI financial forecast with this HUF-only overview. It returns 90 days of daily actual cash balances and cash flow, up to a year of named income transactions, recurring income and expense candidates, monthly totals, known upcoming movements, up to five previous forecast narratives, portfolio coverage, latest forecast freshness, and regeneration policy. Use known_future.liquid_cash_movements for daily cash impact, including transfers across the cash boundary. Use the historical evidence and complete-month flags to project repeated paychecks and ordinary expenses across all 90 days; reconcile previous user plans and currently available conversation or memory, and avoid double-counting explicitly upcoming items.',
+    description: 'Start every AI financial forecast with this HUF-only overview. It returns 90 days of daily actual cash balances and cash flow, up to a year of named income transactions, recurring income and expense candidates, monthly totals, known upcoming movements, up to five previous forecast narratives, portfolio coverage, latest forecast freshness, and regeneration policy. Build forecast_events from significant evidence first. Each scheduled marker uses the row’s event_ref and cash_impact already included in known_future.liquid_cash_movements. Use the historical evidence and complete-month flags to project repeated paychecks and ordinary expenses across all 90 days; reconcile previous user plans and currently available conversation or memory, and avoid double-counting explicitly upcoming items.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     outputSchema: output(['as_of', 'source_revision', 'source_revision_updated_at', 'currency', 'generation_policy', 'latest_forecast', 'previous_forecasts', 'source_coverage', 'core_data'], {
       as_of: { type: 'string' }, source_revision: { type: 'integer' }, source_revision_updated_at: { type: 'string' }, currency: { type: 'string', enum: ['HUF'] },
@@ -214,12 +217,28 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'create_financial_outlook_snapshot',
     title: 'Publish AI financial forecast',
-    description: 'Persist an immutable HUF cash forecast after get_financial_outlook_context. Provide low, expected, and high cash-balance ranges for 7, 30, and 90 days, plus exactly 91 daily cash_balance_path points for days 0 through 90. Day 0 low, expected, and high must each equal the current liquid cash in context. Match the horizon values exactly at days 7, 30, and 90. Calculate each day independently from the supplied daily cash-flow history, historical named income and expense patterns, known scheduled activity, relevant previous forecast plans, and current user plans. Project recurring salary into later months when repeated historical paychecks support it, even if only one future paycheck is explicitly upcoming; avoid double-counting that upcoming paycheck. Reconcile prior forecast plans with current evidence and disclose uncertain assumptions. Never interpolate, use arithmetic progressions, or distribute a salary, bill, subscription, pending item, or planned purchase evenly across days: show material dated movements on their actual dates and vary ordinary spending according to the observed daily pattern. The server rejects straight-line runs longer than seven days when the ledger has activity, and rejects forecasts that smooth over material known movements. Do not turn historical one-offs into recurring events or invent unsupported discrete events; repeated paychecks can support inferred future pay dates. The server stores actual cash history for 90 days, 12 months, and all available time automatically so the app can join each view to the forecast at its generation date. This writes only an append-only analytics snapshot and cannot change accounts, transactions, schedules, investments, or settings. Use only when the user asked to generate or publish a forecast, or an authorized scheduled run determined regeneration is warranted. A current source_revision is required; retries with the same idempotency_key return the existing snapshot.',
+    description: `Publish one immutable HUF forecast after get_financial_outlook_context when requested or due. Reconcile previous assumptions with current evidence. ${eventInstructions} ${pathInstructions} Actual history is stored automatically. This never changes financial source data. Use the current source revision and reuse the idempotency key only for identical retries.`,
     inputSchema: {
       type: 'object', required: ['idempotency_key', 'source_revision', 'source_queried_at', 'headline', 'horizons', 'cash_balance_path'],
       properties: {
         idempotency_key: { type: 'string', minLength: 8, maxLength: 128 }, source_revision: { type: 'integer', minimum: 0 }, source_queried_at: { type: 'string', minLength: 20, maxLength: 64 }, headline: { type: 'string', minLength: 1, maxLength: 240 },
         horizons: { type: 'array', minItems: 3, maxItems: 3, items: OUTLOOK_HORIZON },
+        forecast_events: {
+          type: 'array', maxItems: maxForecastEvents, description: 'Significant cash events included in the expected path. Use [] if none are supported.',
+          items: {
+            type: 'object', additionalProperties: false, required: ['day', 'kind', 'amount', 'label', 'source', 'confidence', 'reason'],
+            properties: {
+              day: { type: 'integer', minimum: 1, maximum: 90 },
+              kind: { type: 'string', enum: forecastKinds },
+              amount: { ...OUTLOOK_RANGE.properties.expected, description: 'Nonzero signed HUF cash impact. Income positive, expenses negative.' },
+              label: { type: 'string', minLength: 1, maxLength: 64 },
+              source: { type: 'string', enum: forecastSources },
+              event_ref: { type: 'string', minLength: 1, maxLength: 160, description: 'Required for scheduled events only. Copy from known_future evidence.' },
+              confidence: { type: 'string', enum: forecastConfidence },
+              reason: { type: 'string', minLength: 1, maxLength: 180 },
+            },
+          },
+        },
         cash_balance_path: { type: 'array', minItems: 91, maxItems: 91, items: CASH_BALANCE_PATH_POINT },
         drivers: { type: 'array', maxItems: 4, items: { type: 'string', minLength: 1, maxLength: 280 } },
         risks: { type: 'array', maxItems: 4, items: { type: 'string', minLength: 1, maxLength: 280 } },

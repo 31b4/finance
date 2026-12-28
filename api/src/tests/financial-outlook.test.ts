@@ -29,6 +29,13 @@ function serviceWith(rows: FinancialOutlookSnapshotRow[], revision = 4) {
 }
 
 describe('FinancialOutlookService', () => {
+  it('returns saved events in latest and history, ignoring invalid entries and supporting legacy snapshots', async () => {
+    const event = { day: 3, label: 'Rent', kind: 'expense', amount: -500, source: 'inferred', confidence: 'high', reason: 'Monthly' }
+    const service = serviceWith([row({ payload: JSON.stringify({ forecast_events: [null, event, { ...event, day: 91 }] }) }), row()])
+    expect((await service.getLatest())?.forecast_events).toEqual([event])
+    expect((await service.getHistory(10)).snapshots.map(snapshot => snapshot.forecast_events)).toEqual([[event], []])
+  })
+
   it('returns a latest snapshot with server-derived freshness and quality reasons', async () => {
     const snapshot = await serviceWith([row()]).getLatest()
     expect(snapshot).toMatchObject({

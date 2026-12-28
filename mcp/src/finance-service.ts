@@ -6,7 +6,7 @@ import { validRates } from '../../shared/currency'
 import { MCP_WORKER_VERSION, type InvestmentTransactionRow, type AccountRow, type CanonicalReviewDraft, type CategoryRow, type Env, type RecurringScheduleRow, type ReviewDraftInput, type StoredReviewDraftProposal, type TransactionRow } from './types'
 import { addUtcDays, daysBetween, periodEndDates, recurringDates } from './date-series'
 import { assertDate, assertDateRange, clampLimit, decodeCursor, defaultMonthRange, encodeCursor, enumValue, optionalDate, previousRange, stringArray } from './validation'
-import { FinancialOutlookSnapshotRow, parseFinancialOutlookInput, parseSnapshot, sha256 } from './financial-outlook'
+import { FinancialOutlookSnapshotRow, parseFinancialOutlookInput, parseSnapshot, reconcileEvents, sha256 } from './financial-outlook'
 import { summarizeForecastHistory, type ForecastTransaction } from './forecast-evidence'
 import { ReviewCorrectionService } from './review-corrections'
 import { TransferDraftService } from './transfer-drafts'
@@ -734,11 +734,12 @@ export class FinanceService {
     const lastDayOfMonth = new Date(Date.UTC(previousYear, month + 1, 0)).getUTCDate()
     const yearStart = new Date(Date.UTC(previousYear, month, Math.min(generationDay.getUTCDate(), lastDayOfMonth))).toISOString().slice(0, 10)
     const futureEnd = addUtcDays(generationDate, 90)
+    const evidence = new Map<string, Map<string, number>>()
     const [coverage, historicalBalances, yearBalances, knownFuture] = await Promise.all([
       this.outlookCoverage(),
       this.balanceTrend({ currency: 'HUF', start_date: historyStart, end_date: generationDate, interval: 'day' }),
       this.balanceTrend({ currency: 'HUF', start_date: yearStart, end_date: generationDate, interval: 'day' }),
-      this.recurringForecast({ currency: 'HUF', start_date: generationDate, end_date: futureEnd }),
+      this.recurringForecast({ currency: 'HUF', start_date: generationDate, end_date: futureEnd }, evidence),
     ])
     const firstCashRow = await this.env.DB.prepare(
       "SELECT MIN(t.date) AS min_date FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE t.status = 'posted' AND t.date <= ? AND a.type != 'investment' AND COALESCE(a.exclude_from_cash_balance, 0) = 0"
@@ -772,9 +773,12 @@ export class FinanceService {
       const day = daysBetween(generationDate, date) - 1
       if (day >= 1 && day <= 90) knownMovementByDay.set(day, amount)
     }
+    const additional = reconcileEvents(input, knownMovementByDay, evidence)
     for (const [day, movement] of knownMovementByDay) {
       if (Math.abs(movement) < materialAmount) continue
-      const dailyDelta = expectedDeltas[day - 1]
+      // Check the scheduled movement after accounting for separately reconciled
+      // estimates (e.g. a planned investment on payday).
+      const dailyDelta = expectedDeltas[day - 1] - (additional.get(day) ?? 0)
       if (Math.sign(dailyDelta) !== Math.sign(movement) || Math.abs(dailyDelta) < Math.abs(movement) * 0.2) {
         throw new Error(`cash_balance_path day ${day} does not visibly reflect a material known movement on that date; do not distribute dated salary, bills, or planned transactions across other days`)
       }
@@ -782,6 +786,7 @@ export class FinanceService {
     const payload = {
       headline: input.headline,
       horizons: input.horizons,
+      forecast_events: input.forecast_events,
       cash_balance_path: input.cash_balance_path,
       cash_balance_history: toCashPoints(historicalBalances.series),
       cash_balance_history_year: toCashPoints(yearBalances.series),
@@ -809,7 +814,7 @@ export class FinanceService {
       id,
       idempotency_key: input.idempotency_key,
       payload_hash: payloadHash,
-      schema_version: 4,
+      schema_version: input.forecast_events === undefined ? 4 : 5,
       currency: 'HUF',
       source_revision: input.source_revision,
       source_queried_at: input.source_queried_at,
@@ -1018,7 +1023,7 @@ export class FinanceService {
     }
   }
 
-  async recurringForecast(args: Record<string, unknown>) {
+  async recurringForecast(args: Record<string, unknown>, evidence?: Map<string, Map<string, number>>) {
     const today = new Date().toISOString().slice(0, 10)
     const startDate = optionalDate(args.start_date, 'start_date') || today
     const endDate = optionalDate(args.end_date, 'end_date') || addUtcDays(startDate, 89)
@@ -1047,8 +1052,16 @@ export class FinanceService {
     const page = Number(args.page ?? 1)
     const firstRun = addUtcDays(today, 1)
     const cash = new Map<string, number>()
-    function recordCash(date: string, delta: number) {
+    function recordCash(date: string, delta: number, ref: string) {
       cash.set(date, (cash.get(date) ?? 0) + delta)
+      // Validate schedule references before pagination, including queued occurrences.
+      const impact = round(delta)
+      if (evidence) {
+        const records = evidence.get(date) ?? new Map<string, number>()
+        records.set(ref, impact)
+        evidence.set(date, records)
+      }
+      return { event_ref: ref, cash_impact: impact }
     }
     const eligible = (a?: AccountRow): a is AccountRow =>
       !!a && a.type !== 'investment' && a.archived_at == null && !a.is_locked
@@ -1061,8 +1074,8 @@ export class FinanceService {
     for (const tx of queued) {
       const account = accountMap.get(tx.account_id)
       if (!eligible(account)) continue
-      recordCash(tx.date, liquid(account, tx.amount))
       occurrences.push({
+        ...recordCash(tx.date, liquid(account, tx.amount), 'tx:' + tx.id),
         date: tx.date, schedule_id: tx.schedule_id, schedule_type: 'transaction', frequency: tx.frequency,
         account_id: tx.account_id, account_name: account.name, category_id: tx.category_id ?? null,
         category_name: categoryMap.get(tx.category_id ?? '')?.name ?? null, estimated: tx.review_source !== 'chatgpt_mcp', pending: true,
@@ -1085,8 +1098,8 @@ export class FinanceService {
         const impact = schedule.type === 'transfer' && destination
           ? liquid(account, -Math.abs(amount)) + liquid(destination, Math.abs(schedule.amount_to ?? amount))
           : liquid(account, amount)
-        recordCash(date, impact)
         occurrences.push({
+          ...recordCash(date, impact, 'schedule:' + schedule.id),
           date, schedule_id: schedule.id, schedule_type: schedule.type, frequency: schedule.frequency,
           account_id: schedule.account_id, account_name: account.name, to_account_id: schedule.to_account_id || null,
           to_account_name: schedule.to_account_id ? accountMap.get(schedule.to_account_id)?.name || null : null,
@@ -1104,10 +1117,10 @@ export class FinanceService {
     const expectedExpenses = transactionOccurrences.filter(item => Number(item.amount) < 0).reduce((sum, item) => sum + Math.abs(Number(item.amount)), 0)
     const upcoming = pending.filter(t => eligible(accountMap.get(t.account_id))).map(transaction => {
       const account = accountMap.get(transaction.account_id)
-      if (account) recordCash(transaction.date, liquid(account, transaction.amount))
       const nativeCurrency = account?.currency || null
       return {
         ...transaction,
+        ...recordCash(transaction.date, account ? liquid(account, transaction.amount) : 0, 'tx:' + transaction.id),
         native_amount: transaction.amount,
         native_currency: nativeCurrency,
         amount: account ? round(this.convert(transaction.amount, account.currency, currency, rates)) : 0,

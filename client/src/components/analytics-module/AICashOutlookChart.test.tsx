@@ -11,6 +11,7 @@ vi.mock('recharts', () => ({
     <div data-testid="forecast-chart" data-points={JSON.stringify(data)} data-first-date={data[0]?.label} data-first-balance={data[0]?.actual} data-last-date={data.at(-1)?.label} data-anchor-balance={data.find(point => point.label === 'Jun 28, 2026')?.actual}>{children}</div>
   ),
   Area: () => null, Line: () => null,
+  ReferenceDot: ({ shape }: { shape: React.ReactNode }) => <svg>{shape}</svg>,
   ReferenceLine: ({ label, strokeDasharray }: { label: { value: string }; strokeDasharray: string }) => <span data-dash={strokeDasharray}>{label.value}</span>,
   CartesianGrid: () => null, XAxis: () => null,
   YAxis: ({ tickFormatter }: { tickFormatter: (value: number) => string }) => <span data-testid="cash-axis">{tickFormatter(-1_200_000)}</span>,
@@ -228,5 +229,50 @@ describe('AICashOutlookChart history ranges', () => {
     rerender(<AICashOutlookChart {...props} snapshot={report} accounts={accounts} convertToHuf={() => null} />)
     expect(screen.getByText(/unavailable until exchange rates/)).toBeInTheDocument()
     expect(screen.queryByText('Actual since generation')).not.toBeInTheDocument()
+  })
+})
+
+describe('forecast event markers', () => {
+  function annotatedReport() {
+    const report = snapshot('2026-09-25')
+    report.forecast_events = [
+      { day: 7, label: 'Salary', amount: 23000, kind: 'income', source: 'scheduled', event_ref: 'tx:pay', confidence: 'high', reason: 'Upcoming paycheck' },
+      { day: 7, label: 'Rent', amount: -3000, kind: 'expense', source: 'inferred', confidence: 'medium', reason: 'Three similar payments' },
+      { day: 90, label: 'ETF', amount: -500, kind: 'investment', source: 'planned', confidence: 'low', reason: 'Planned purchase' },
+    ]
+    return report
+  }
+
+  it('groups same-day events, preserves dates across history ranges and navigates by keyboard or touch', () => {
+    const report = annotatedReport()
+    const { rerender } = render(<AICashOutlookChart {...props} snapshot={report} />)
+    const payday = screen.getByRole('button', { name: 'Oct 2, 2026 · Salary, Rent' })
+    expect(payday).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText(/Scheduled · high confidence/)).toBeVisible()
+    expect(screen.getByText(/Estimated from history · medium confidence/)).toBeVisible()
+    expect(screen.getByText(/\+23\s000 HUF/)).toBeVisible()
+    expect(screen.getByText(/-3\s?000 HUF/)).toBeVisible()
+    const last = screen.getByRole('button', { name: 'Dec 24, 2026 · ETF' })
+    fireEvent.keyDown(last, { key: 'Enter' })
+    fireEvent.click(screen.getByRole('radio', { name: 'All time' }))
+    expect(screen.getByText('Planned purchase')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Previous forecast event date' }))
+    expect(screen.getByText('Upcoming paycheck')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: /Dec 24, 2026 · ETF/ }))
+    expect(screen.getByText('Planned purchase')).toBeVisible()
+    rerender(<AICashOutlookChart {...props} snapshot={snapshot('2026-09-26')} />)
+    expect(screen.queryByRole('region', { name: 'Forecast events' })).toBeNull()
+    expect(screen.queryByText('Planned purchase')).toBeNull()
+  })
+
+  it('removes markers, names, amounts and reasons from the chart, tooltip and details in privacy mode', () => {
+    const report = annotatedReport()
+    privacy.tooltip = { timestamp: new Date(2026, 9, 2).getTime(), label: 'Oct 2, 2026' }
+    const { rerender } = render(<AICashOutlookChart {...props} snapshot={report} />)
+    expect(screen.getAllByText('Upcoming paycheck')).toHaveLength(2)
+    privacy.mode = 'hidden'
+    rerender(<AICashOutlookChart {...props} snapshot={report} />)
+    expect(screen.queryByRole('button', { name: /Salary/ })).toBeNull()
+    expect(document.body.innerHTML).not.toMatch(/Salary|Upcoming paycheck|Three similar payments|23\s000 HUF|Planned purchase/)
   })
 })

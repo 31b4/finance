@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseFinancialOutlookInput } from './financial-outlook'
+import { parseFinancialOutlookInput, reconcileEvents } from './financial-outlook'
 
 const validInput = {
   idempotency_key: 'forecast-run-2026-08-26',
@@ -51,5 +51,41 @@ describe('financial outlook snapshot validation', () => {
     expect(() => parseFinancialOutlookInput({ ...validInput, source_revision: -1 })).toThrow('source_revision')
     expect(() => parseFinancialOutlookInput({ ...validInput, source_queried_at: 'not-a-date' })).toThrow('ISO timestamp')
     expect(() => parseFinancialOutlookInput({ ...validInput, headline: 'x'.repeat(241) })).toThrow('at most 240')
+  })
+})
+
+const salary = { day: 2, label: 'Salary', amount: 1800, kind: 'income', source: 'inferred', confidence: 'high', reason: 'Six similar deposits.' }
+
+describe('forecast events', () => {
+  it.each([
+    { day: 0 }, { day: 91 }, { day: 1.5 }, { amount: 0 }, { amount: 0.001 }, { amount: -1 },
+    { amount: Infinity }, { kind: 'expense' }, { source: 'scheduled' }, { event_ref: 'tx:1' },
+    { label: ' ' }, { label: 'x'.repeat(65) }, { reason: 'x'.repeat(181) }, { confidence: 'sure' }, { kind: 'unknown' },
+  ])('rejects invalid event fields %o', invalid => {
+    expect(() => parseFinancialOutlookInput({ ...validInput, forecast_events: [{ ...salary, ...invalid }] })).toThrow('forecast_events')
+  })
+
+  it('reconciles decimal changes and checks unmarked spending and generation-day offsets', () => {
+    const input = parseFinancialOutlookInput({ ...validInput, forecast_events: [
+      { ...salary, day: 90, amount: 10.03 },
+      { ...salary, day: 1, amount: 100.01, source: 'scheduled', event_ref: 'tx:pay' },
+    ] })
+    expect(input.forecast_events?.map(event => event.day)).toEqual([1, 90])
+    const records = new Map([['2026-08-27', new Map([['tx:pay', 100.01]])]])
+    input.cash_balance_path[1].expected = 1099.99
+    input.cash_balance_path[1].ordinary_spending = 0.02
+    input.cash_balance_path[90].ordinary_spending = 10.03
+    const known = new Map([[1, 100.01]])
+    expect(reconcileEvents(input, known, records).get(90)).toBe(10.03)
+    expect(() => reconcileEvents(input, known, new Map())).toThrow('2026-08-27')
+    input.cash_balance_path[2].ordinary_spending = 1
+    expect(() => reconcileEvents(input, known, records)).toThrow('only on days')
+  })
+
+  it('bounds events and rejects duplicate estimates and reused scheduled references', () => {
+    const scheduled = { ...salary, source: 'scheduled', event_ref: 'tx:1' }
+    for (const events of [[salary, salary], [scheduled, { ...scheduled, label: 'Paycheck' }], Array(31).fill(salary)]) {
+      expect(() => parseFinancialOutlookInput({ ...validInput, forecast_events: events })).toThrow(/Duplicate|at most 30/)
+    }
   })
 })

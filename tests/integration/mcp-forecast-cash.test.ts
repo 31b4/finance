@@ -57,3 +57,35 @@ it('accepts a flat cash path when only an excluded account pays a bill', async (
     cash_balance_path:Array.from({length:91},(_,day)=>({day,...point})),
   })
 })
+
+it('checks individual scheduled cash and same-day estimates, then serves immutable markers through both API reads', async () => {
+  await f.db.prepare("UPDATE accounts SET balance=100000 WHERE id='cash'").run()
+  await f.db.prepare("UPDATE accounts SET balance=0 WHERE id='savings'").run()
+  await f.db.prepare(`INSERT INTO transactions (id,account_id,amount,date,status,pending_kind)
+    VALUES ('pay','cash',50000,?,'pending','upcoming'), ('draft','cash',50000,?,'pending','mcp_review')`).bind(date(2),date(2)).run()
+  const ctx = await f.tool<{source_revision:number;as_of:string}>('get_financial_outlook_context',{})
+  expect(ctx).toMatchObject({core_data:{known_future:{pending_one_time_transactions:[{event_ref:'tx:pay',cash_impact:50000}]}}})
+  const salary = { day: 2, label: 'Salary', kind: 'income', amount: 50000, source: 'scheduled', event_ref: 'tx:pay', confidence: 'high', reason: 'Upcoming payroll' }
+  const investment = { day: 2, label: 'ETF purchase', kind: 'investment', amount: -10000, source: 'planned', confidence: 'medium', reason: 'Planned contribution' }
+  const path = Array.from({length:91},(_,day)=>{
+    const expected = day < 2 ? 100000 : 139000
+    return { day, low:expected, expected, high:expected, ...(day === 2 && {ordinary_spending:1000}) }
+  })
+  const input = {
+    idempotency_key:'event-forecast-test', source_revision:ctx.source_revision, source_queried_at:ctx.as_of,
+    headline:'Payday and ETF purchase', horizons:[7,30,90].map(days=>({days,cash_balance:{low:139000,expected:139000,high:139000}})),
+    cash_balance_path:path, forecast_events:[salary,investment],
+  }
+  const publish = (args: object) => f.tool('create_financial_outlook_snapshot',{...input,...args})
+  await expect(publish({forecast_events:[{...salary,event_ref:'tx:draft'},investment]})).rejects.toThrow('event_ref')
+  await expect(publish({forecast_events:[{...salary,amount:52000},investment]})).rejects.toThrow('cash impact')
+  await expect(publish({forecast_events:[salary]})).rejects.toThrow('expected must be')
+  const inferred = { day: 2, label: 'Paycheck', kind: 'income', amount: 50000, source: 'inferred', confidence: 'high', reason: 'Repeated deposits' }
+  await expect(publish({forecast_events:[inferred,investment]})).rejects.toThrow('duplicates a scheduled amount')
+  await expect(publish({})).resolves.toMatchObject({snapshot:{schema_version:5,forecast_events:input.forecast_events},idempotent_replay:false})
+  await expect(publish({})).resolves.toMatchObject({idempotent_replay:true})
+  await expect(publish({forecast_events:[salary,{...investment,label:'Other'}]})).rejects.toThrow('idempotency_key conflicts')
+  await f.db.prepare("UPDATE transactions SET amount=55000 WHERE id='pay'").run()
+  expect(await (await f.request('/financial-outlook/latest')).json()).toMatchObject({snapshot:{forecast_events:input.forecast_events}})
+  expect(await (await f.request('/financial-outlook-snapshots')).json()).toMatchObject({snapshots:[{forecast_events:input.forecast_events}]})
+})

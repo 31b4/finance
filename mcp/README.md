@@ -191,3 +191,19 @@ Investment portfolio metrics use the independent shared D1 read adapter and movi
 Use get_recurring_forecast with page starting at 1. Increment while either truncation flag is true, keeping dates and currency fixed. Pages contain up to 200 occurrences and 100 one-time items. Totals, counts and liquid_cash_movements cover the entire range on every page. Never sum them across pages. Restart if inputs change. More than 1,000 active rules, 2,000 queued or 2,000 one-time rows in range, or 20,000 occurrences fail explicitly.
 
 Scheduled execution starts at the next UTC run for forward forecasts. Earlier runs consume finite slots before a later window. Locked accounts block projections on either leg. Ordinary spending includes cash-excluded accounts and omits transfers. For the cash outlook, use the daily liquid movements once. These include only eligible cash legs, including transfer settlements, with the usual partial FX warnings.
+
+### Forecast events
+
+Build the event calendar before projecting the 90 daily changes. Send up to 30 significant movements in `forecast_events`, or an empty array when there is no evidence. The day is an offset from the UTC date of `source_queried_at` (1–90). Amounts are signed HUF cash impacts. Use `income`, `expense`, `investment`, `one_off` or `transfer` and explain the evidence for each estimate.
+
+```json
+[
+  { "day": 7, "label": "Salary", "kind": "income", "amount": 500000, "source": "scheduled", "event_ref": "tx:example", "confidence": "high", "reason": "Upcoming payroll deposit." },
+  { "day": 7, "label": "ETF purchase", "kind": "investment", "amount": -100000, "source": "planned", "confidence": "medium", "reason": "The user plans to invest after payday." }
+]
+```
+
+- For `scheduled`, copy the occurrence or upcoming row's `event_ref` and `cash_impact`. The server checks both against the full eligible set for that date. Zero-impact movements get no marker.
+- For `inferred`, use repeated historical evidence. For `planned`, use a dated user plan. Omit `event_ref` for both. Keep unsupported or undated possibilities in assumptions.
+- On a marked day, start with yesterday's expected balance. Add the date's full `liquid_cash_movements` total once and all `inferred` and `planned` amounts. Subtract any additional ordinary spending using the path point's nonnegative `ordinary_spending` (default zero, marked days only). For the example above, if salary is the only scheduled movement and ordinary spending is 5000 HUF, expected cash increases by 395000 HUF.
+- The event list is saved with the immutable snapshot (version 5). Older clients may omit it and retain version 4 replay behavior. The chart uses saved markers even if schedules later change.
