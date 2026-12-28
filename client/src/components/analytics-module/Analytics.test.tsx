@@ -269,6 +269,25 @@ describe('Analytics Projected mode', () => {
       { date: '2026-09-10', balance: 1000 },
       { date: '2026-09-15', balance: 1000 },
     ])
+    expect(points[1].activity).toEqual({ income: 0, expenses: 0, invested: 0, sold: 0, transfers: -200 })
+  })
+
+  it('classifies buys and sales from the full ledger while scoping and converting only the visible cash legs', () => {
+    localStorage.setItem('analytics-widget-visibility', JSON.stringify({ 'cash-balance-trend': true }))
+    render(<Analytics accounts={[
+      { ...accounts[0], type: 'cash', currency: 'EUR' }, accounts[1],
+      { ...accounts[0], id: 'savings', type: 'cash' },
+    ]} categories={[]} exchangeRates={{ EUR: 0.0025 }} transactions={[
+      { ...posted, id: 'buy-payment', amount: -20, linked_transaction_id: 'buy' },
+      { id: 'buy', account_id: 'investment', date: posted.date, amount: 25, linked_transaction_id: 'buy-payment' },
+      { ...posted, id: 'proceeds', amount: 15, linked_transaction_id: 'sale' },
+      { id: 'sale', account_id: 'investment', date: posted.date, amount: -16, linked_transaction_id: 'proceeds' },
+      { ...posted, id: 'savings-income', account_id: 'savings' },
+    ]} />)
+    const latest = () => JSON.parse(screen.getByTestId('cash-trend').getAttribute('data-points')!).at(-1)
+    expect(latest()).toMatchObject({ balance: 40100, activity: { income: 100, invested: -8000, sold: 6000 } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Analytics account' }), { target: { value: 'cash' } })
+    expect(latest()).toMatchObject({ balance: 40000, activity: { income: 0, expenses: 0, invested: -8000, sold: 6000, transfers: 0 } })
   })
 
   it('rebuilds per-account trends from the whole ledger and opens month views on the 1st', () => {

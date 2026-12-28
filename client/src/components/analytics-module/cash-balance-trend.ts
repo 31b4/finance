@@ -1,7 +1,7 @@
 import { addDays, format, parseISO } from 'date-fns'
 import { sumAmounts } from '../../lib/amount'
 import { isUpcomingProjectionTransaction } from '../../lib/transaction-review'
-import type { TimePeriod, Transaction, TrendDataPoint } from './types'
+import type { Account, CashActivity, TimePeriod, Transaction, TrendDataPoint } from './types'
 
 type BalancePoint = { date: string; balance: number }
 
@@ -32,10 +32,38 @@ export function clipBalancesToPeriod(points: BalancePoint[], { start, end, daily
   return filled
 }
 
+// Resolve trade links against full history, even when only one cash account is
+// selected. Historical cash and investment tables have separate ID namespaces.
+export function buildCashActivityClassifier(accounts: Account[], history: Transaction[]) {
+  const holdings = new Set(accounts.filter(account => account.type === 'investment').map(account => account.id))
+  const byId = new Map<string, Transaction>()
+  const claimed = new Set<string>()
+  const ambiguous = new Set<string>()
+  for (const tx of history) {
+    if (tx.status && tx.status !== 'posted') continue
+    if (byId.has(tx.id)) ambiguous.add(tx.id)
+    byId.set(tx.id, tx)
+    const link = tx.linked_transaction_id
+    if (!link) continue
+    if (claimed.has(link)) ambiguous.add(link)
+    claimed.add(link)
+  }
+  return (tx: Transaction): keyof CashActivity => {
+    const link = tx.linked_transaction_id
+    if (!link) return tx.amount > 0 ? 'income' : 'expenses'
+    const peer = byId.get(link)
+    if (!peer || !holdings.has(peer.account_id) || ambiguous.has(tx.id) || ambiguous.has(link)
+      || peer.linked_transaction_id !== tx.id || peer.date !== tx.date
+      || Math.sign(peer.amount) !== -Math.sign(tx.amount)) return 'transfers'
+    return tx.amount < 0 ? 'invested' : 'sold'
+  }
+}
+
 type BalanceTrendInput = {
   currentBalance: number
   transactions: Transaction[]
   amountOf: (transaction: Transaction) => number
+  classifyActivity?: (transaction: Transaction) => keyof CashActivity
   period: TimePeriod
   startDate: string
   endDate: string
@@ -45,10 +73,11 @@ type BalanceTrendInput = {
 // The stored balance already includes posted cash movements (including transfer
 // legs). Walk those backwards, then walk only the selected upcoming items forwards.
 export function buildBalanceTrend({
-  currentBalance, transactions, amountOf, period, startDate, endDate, today,
+  currentBalance, transactions, amountOf, classifyActivity, period, startDate, endDate, today,
 }: BalanceTrendInput): TrendDataPoint[] {
   const posted = new Map<string, number[]>()
   const pending = new Map<string, number[]>()
+  const activityByDate = new Map<string, Record<keyof CashActivity, number[]>>()
   for (const tx of transactions) {
     const upcoming = tx.status === 'pending'
     if (upcoming) {
@@ -58,8 +87,14 @@ export function buildBalanceTrend({
     const movements = upcoming ? pending : posted
     const date = upcoming && tx.date < today ? today : tx.date
     const amounts = movements.get(date) ?? []
-    amounts.push(amountOf(tx))
+    const amount = amountOf(tx)
+    amounts.push(amount)
     movements.set(date, amounts)
+    if (classifyActivity && !upcoming && amount && (period === 'allTime' || (date >= startDate && date <= endDate))) {
+      const day = activityByDate.get(date) ?? { income: [], expenses: [], invested: [], sold: [], transfers: [] }
+      day[classifyActivity(tx)].push(amount)
+      activityByDate.set(date, day)
+    }
   }
 
   const closes = new Map([[today, currentBalance]])
@@ -87,6 +122,11 @@ export function buildBalanceTrend({
   return points.map((point, index) => {
     if (index) ema += k * (point.balance - ema)
     const projected = point.date > today || (point.date === today && pending.has(today))
-    return { ...point, formattedDate: format(parseISO(point.date), 'MMM d'), smoothed: ema, projected }
+    const day = projected ? undefined : activityByDate.get(point.date)
+    const activity = day && {
+      income: sumAmounts(day.income), expenses: sumAmounts(day.expenses),
+      invested: sumAmounts(day.invested), sold: sumAmounts(day.sold), transfers: sumAmounts(day.transfers),
+    }
+    return { ...point, formattedDate: format(parseISO(point.date), 'MMM d'), smoothed: ema, projected, activity }
   })
 }

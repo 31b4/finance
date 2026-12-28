@@ -94,10 +94,20 @@ export type ChartDataPoint = {
   amount: number
 }
 
+// Signed cash amounts in the chart currency. Ordinary transfers are netted.
+export type CashActivity = {
+  income: number
+  expenses: number
+  invested: number
+  sold: number
+  transfers: number
+}
+
 export type TrendDataPoint = {
   date: string
   formattedDate: string
   balance: number
   smoothed?: number
   projected?: boolean
+  activity?: CashActivity
 }

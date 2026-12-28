@@ -31,7 +31,7 @@ import { TopExpensesList } from './TopExpensesList'
 import type { Transaction, Category, Account, TimePeriod, FinancialOutlookSnapshot } from './types'
 import { isUpcomingProjectionTransaction } from '../../lib/transaction-review'
 import { buildCashBalanceComparison } from './cash-balance-comparison'
-import { buildBalanceTrend } from './cash-balance-trend'
+import { buildBalanceTrend, buildCashActivityClassifier } from './cash-balance-trend'
 import { buildFlowTrends } from './cash-flow-trend'
 import { sumAmounts } from '../../lib/amount'
 
@@ -265,6 +265,7 @@ export function Analytics({
   const categoryData = review.expense.distribution
   const incomeCategoryData = review.income.distribution
 
+  const classifyActivity = useMemo(() => buildCashActivityClassifier(allAccounts, allTransactions), [allAccounts, allTransactions])
   // Cash exclusions are separate from net-worth exclusions, matching AI cash history.
   const displayedCashBalanceData = useMemo(() => {
     if (!conversionsAvailable) return []
@@ -275,8 +276,9 @@ export function Analytics({
       currentBalance: sumAmounts(cashAccounts.map(account => convertToMasterCurrency(account.balance, account.id))),
       transactions: transactionsForAnalytics.filter(tx => cashIds.has(tx.account_id)),
       amountOf: tx => convertToMasterCurrency(tx.amount, tx.account_id),
+      classifyActivity,
     })
-  }, [conversionsAvailable, transactionsForAnalytics, accounts, period, today, customDateRange, convertToMasterCurrency])
+  }, [conversionsAvailable, transactionsForAnalytics, accounts, period, today, customDateRange, convertToMasterCurrency, classifyActivity])
 
   const cashBalanceComparison = useMemo(() => period === 'allTime' ? undefined : buildCashBalanceComparison({
     accounts, transactions, unit: period, selectedDate: customDateRange.startDate, today, masterCurrency, exchangeRates,
