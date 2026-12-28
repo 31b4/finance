@@ -88,6 +88,33 @@ describe('InteractiveAreaChart', () => {
     expect((offsets[2] + offsets[3]) / 2).toBeCloseTo(2 / 3)
   })
 
+  it('tints only the fill below each continuous run with its own non-interactive accent shadow', () => {
+    const accents = [{ color: 'red', weight: 2 }, { color: 'gold', weight: 1 }]
+    const data = [200, 150, 100, null, 200, 125, 100].map((value, i) => ({
+      date: '2026-10-0' + (i + 1), value, accents, projected: i === 6,
+    }))
+    const { container, rerender } = render(<InteractiveAreaChart {...props} data={data} />)
+    const filter = container.querySelector('filter')!
+    expect(filter).toHaveAttribute('filterUnits', 'userSpaceOnUse')
+    expect(filter.querySelector('feGaussianBlur')).toBeInTheDocument()
+    const shadows = container.querySelectorAll('[data-series=value] use[filter]')
+    expect(shadows).toHaveLength(2)
+    for (const [i, shadow] of shadows.entries()) {
+      const parent = shadow.parentElement!
+      expect(parent).toHaveAttribute('pointer-events', 'none')
+      const run = parent.parentElement!
+      const clip = run.querySelector('clipPath')!
+      expect(parent).toHaveAttribute('clip-path', `url(#${clip.id})`)
+      expect(clip.querySelector('use')).toHaveAttribute('href', '#' + run.querySelector('path')!.id)
+      const highlights = run.querySelector('path[data-observation]')!.parentElement!
+      expect(highlights.querySelectorAll('path')).toHaveLength(i === 0 ? 2 : 1)
+      expect(shadow).toHaveAttribute('href', '#' + highlights.id)
+      expect(shadow).toHaveAttribute('filter', `url(#${filter.id})`)
+    }
+    rerender(<InteractiveAreaChart {...props} />)
+    expect(container.querySelector('filter, use[filter]')).toBeNull()
+  })
+
   it('only accents actual moves and preserves gaps, flat closes, trend and projections', () => {
     const accents = [{ color: 'green', weight: 1 }]
     const data = [

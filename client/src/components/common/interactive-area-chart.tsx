@@ -75,7 +75,7 @@ const CurveAccent = memo(function CurveAccent({ id, index, line, base, accents, 
       {stops.map((stop, i) => <stop key={i} offset={stop.offset} stopColor={stop.color} />)}
       <stop offset={1} stopColor={base} />
     </linearGradient>
-    <path data-observation={index} d={line} fill="none" stroke={`url(#${id})`} strokeWidth={2} />
+    <path data-observation={index} d={line} fill="none" stroke={`url(#${id})`} />
   </>
 })
 
@@ -204,6 +204,10 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
   if (hidden) return <><div className="flex flex-wrap items-start justify-between gap-3">{title && <h3 className="text-[13px] text-muted-foreground">{title}</h3>}{controls}</div><div className={cn('flex h-60 items-center justify-center text-sm text-muted-foreground', className)}>Chart hidden for privacy</div>{footer && <div className="mt-3 flex flex-wrap items-center justify-end gap-2">{footer}</div>}</>
   if (!data.length) return <div className={cn('flex h-60 items-center justify-center text-sm text-muted-foreground', className)}>No data in this period</div>
 
+  const valuePaths = paths('value')
+  // Narrow the tint in dense views so nearby movements keep distinct colors.
+  const accentCount = valuePaths.reduce((count, path) => count + path.overlays.length, 0)
+  const spread = clamp(innerWidth / (5 * Math.max(1, accentCount)), 3, 10)
   return <div className="min-w-0">
     {showReadout && <div className="mb-4 flex flex-col items-start justify-between gap-3 min-[480px]:flex-row min-[480px]:gap-4">
       <div className="min-w-0" aria-live="polite" aria-atomic="true">
@@ -238,7 +242,17 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
           event.preventDefault()
           inspect(next)
         }}>
-        <defs><clipPath id={`${uid}-clip`}><motion.rect key={seriesKey} x={0} y={0} height={height} initial={reduce ? false : { width: 0 }} animate={{ width }} transition={{ duration: reduce ? 0 : 1.1, ease: [0.77, 0, 0.175, 1] }} /></clipPath><linearGradient id={`${uid}-fill`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={color} stopOpacity={0.18} /><stop offset="100%" stopColor={color} stopOpacity={0} /></linearGradient></defs>
+        <defs>
+          {accentCount > 0 && <filter id={`${uid}-shadow`} filterUnits="userSpaceOnUse"
+            x={0} y={0} width={width} height={height} colorInterpolationFilters="sRGB">
+            <feGaussianBlur stdDeviation={`${spread} ${spread + 4}`} />
+          </filter>}
+          <clipPath id={`${uid}-clip`}><motion.rect key={seriesKey} x={0} y={0} height={height} initial={reduce ? false : { width: 0 }} animate={{ width }} transition={{ duration: reduce ? 0 : 1.1, ease: [0.77, 0, 0.175, 1] }} /></clipPath>
+          <linearGradient id={`${uid}-fill`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity={0.18} />
+            <stop offset="100%" stopColor={color} stopOpacity={0} />
+          </linearGradient>
+        </defs>
         <g aria-hidden="true">
           {ticks.map((value, i) => <g key={i}>
             <line x1={pad.left} x2={width - pad.right} y1={y(value)} y2={y(value)} stroke="hsl(var(--border))" strokeOpacity={0.55} />
@@ -254,12 +268,25 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
             <path d={path.line} fill="none" stroke={reference.color} strokeWidth={1.5} strokeDasharray={reference.dashed ? '6 3' : undefined} />
             {path.single !== null && <circle cx={x(path.single)} cy={y(data[path.single].reference!)} r={2} fill={reference.color} />}
           </g>)}</g>}
-          <g data-series="value" clipPath={`url(#${uid}-clip)`}>{paths('value').map((path, i) => <g key={i}>
-            <path d={path.area} fill={`url(#${uid}-fill)`} />
-            <path d={path.line} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={path.projected ? '5 4' : undefined} />
-            {path.overlays}
-            {path.single !== null && <circle cx={x(path.single)} cy={y(data[path.single].value!)} r={3} fill={color} />}
-          </g>)}
+          <g data-series="value" clipPath={`url(#${uid}-clip)`}>
+            {valuePaths.map((path, i) => {
+              const id = `${uid}-value-${i}`
+              const shaded = path.overlays.length > 0
+              return <g key={i} strokeWidth={2}>
+                <path id={`${id}-area`} d={path.area} fill={`url(#${uid}-fill)`} />
+                {/* Blur a wider copy of the same gradients, then clip to the actual fill.
+                    One pass per continuous path keeps steep moves visible without bleeding into gaps. */}
+                {shaded && <>
+                  <clipPath id={`${id}-below`}><use href={`#${id}-area`} /></clipPath>
+                  <g pointerEvents="none" clipPath={`url(#${id}-below)`}>
+                    <use href={`#${id}-accents`} strokeWidth={spread * 2} opacity={0.32} filter={`url(#${uid}-shadow)`} />
+                  </g>
+                </>}
+                <path d={path.line} fill="none" stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={path.projected ? '5 4' : undefined} />
+                {shaded && <g id={`${id}-accents`}>{path.overlays}</g>}
+                {path.single !== null && <circle cx={x(path.single)} cy={y(data[path.single].value!)} r={3} fill={color} />}
+              </g>
+            })}
             {data.map((point, i) => point.marker && finite(point.value) &&
               <g key={point.date} strokeWidth={2} data-observation={point.markerColors ? i : undefined}>
                 {point.markerColors && <circle cx={x(i)} cy={y(point.value)} r={9} fill="transparent" />}
