@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react'
-import { Area, CartesianGrid, ComposedChart, Line, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { EventMarker, EventTooltip, ForecastEvents, type EventDay } from './ForecastEvents'
+import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { EventSegment, EventTooltip, ForecastColorKey, ForecastEvents, type EventDay } from './ForecastEvents'
 import { useCalendarAxis } from '../common/calendar-axis'
 import { addDays, format, isLastDayOfMonth, startOfDay, subMonths } from 'date-fns'
 import { usePrivacy } from '../../context/PrivacyContext'
@@ -212,14 +212,20 @@ export function AICashOutlookChart({ snapshot, transactions, accounts, convertTo
   }, [snapshot, transactions, accounts, convertToHuf, hasExtendedHistory, historyRange, actualDataReady, today])
 
   const [selection, setSelection] = useState<{ id: string; index: number }>()
+  const [hovered, setHovered] = useState<EventDay>()
   const eventDays = useMemo(() => {
     if (hidden || !snapshot?.forecast_events?.length || generationTimestamp == null) return []
     const byDate = new Map<number, EventDay>()
     for (const event of snapshot.forecast_events) {
       const timestamp = addDays(generationTimestamp, event.day).getTime()
-      const point = chartData.find(point => point.timestamp === timestamp)
-      if (point?.expected === undefined) continue
-      const day = byDate.get(timestamp) ?? { timestamp, label: point.label, expected: point.expected, events: [] }
+      const index = chartData.findIndex(point => point.timestamp === timestamp)
+      const point = chartData[index]
+      const prior = chartData[index - 1]
+      if (point?.expected === undefined || prior?.expected === undefined) continue
+      const day = byDate.get(timestamp) ?? {
+        timestamp, label: point.label, expected: point.expected, events: [],
+        previous: { x: prior.timestamp, y: prior.expected },
+      }
       day.events.push(event)
       byDate.set(timestamp, day)
     }
@@ -276,6 +282,7 @@ export function AICashOutlookChart({ snapshot, transactions, accounts, convertTo
       {hasMissingFx && <p className="mt-1 text-xs text-muted-foreground">Some account currencies have no exchange rate; their earlier movements are excluded.</p>}
       {forecastActuals === null && <p className="mt-1 text-xs text-muted-foreground">Actual balances since generation are unavailable until exchange rates are available.</p>}
       {hasMonthlyHistory && <p className="mt-1 text-xs text-muted-foreground">History before {format(dateFromHistory(dailyHistoryStart!), 'MMM d, yyyy')} uses saved monthly balances; the past year uses daily balances.</p>}
+      {eventDays.length > 0 && <ForecastColorKey days={eventDays} />}
       <div ref={axisRef} className="mt-5 h-64 sm:h-80">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={chartData} margin={{ top: 24, right: 10, left: -10, bottom: 0 }}>
@@ -289,7 +296,11 @@ export function AICashOutlookChart({ snapshot, transactions, accounts, convertTo
             <XAxis dataKey="timestamp" type="number" scale="time" domain={['dataMin', 'dataMax']} {...axisProps} stroke="hsl(var(--muted-foreground))" fontSize={10} tickLine={false} axisLine={false} />
             <YAxis stroke="hsl(var(--muted-foreground))" fontSize={10} tickLine={false} axisLine={false} domain={yDomain} width={50} tickFormatter={value => hidden ? '••••' : Math.abs(value) >= 1_000_000 ? `${(value / 1_000_000).toFixed(1)}M` : `${Math.round(value / 1_000)}K`} />
             <Tooltip content={({ active, payload }) => {
-              const point = payload?.[0]?.payload as ChartPoint | undefined
+              // The whole colored stroke belongs to its closing day, including
+              // the half nearest yesterday's tick.
+              const point = hovered && eventDays.includes(hovered)
+                ? chartData.find(item => item.timestamp === hovered.timestamp)
+                : payload?.[0]?.payload as ChartPoint | undefined
               if (!active || !point) return null
               const { actual, actualSinceGeneration, expected, range } = point
               const events = eventDays.find(day => day.timestamp === point.timestamp)?.events
@@ -318,8 +329,9 @@ export function AICashOutlookChart({ snapshot, transactions, accounts, convertTo
             <Line type="linear" dataKey="expected" name="AI forecast" stroke="hsl(var(--forecast))" strokeWidth={2} strokeDasharray="5 4" dot={false} connectNulls={false} isAnimationActive={false} />
             {forecastActuals && <Line type="linear" dataKey="actualSinceGeneration" name="Actual since generation" stroke="hsl(var(--success))" strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />}
             {/* Keep event hit targets above Recharts' active dots (layer 1200) during hover. */}
-            {eventDays.map((day, index) => <ReferenceDot key={day.timestamp} x={day.timestamp} y={day.expected} zIndex={1300}
-              shape={<EventMarker day={day} selected={index === selectedDay} onSelect={() => selectDay(index)} />} />)}
+            {eventDays.map((day, index) => <ReferenceLine key={day.timestamp} zIndex={1300}
+              segment={[day.previous, { x: day.timestamp, y: day.expected }]}
+              shape={<EventSegment day={day} selected={index === selectedDay} onSelect={() => selectDay(index)} onHover={setHovered} />} />)}
           </ComposedChart>
         </ResponsiveContainer>
       </div>

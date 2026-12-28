@@ -7,6 +7,8 @@ const spending = 'var(--review-negative)'
 const investing = 'hsl(var(--cash-investing))'
 export const cashLine = 'var(--cash-line, hsl(var(--primary)))'
 
+export const cashColors = { income, spending, investing }
+
 export const highlightKey = [
   { label: 'Income', color: income },
   { label: 'Spending', color: spending },

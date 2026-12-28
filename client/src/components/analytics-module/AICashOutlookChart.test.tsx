@@ -11,8 +11,8 @@ vi.mock('recharts', () => ({
     <div data-testid="forecast-chart" data-points={JSON.stringify(data)} data-first-date={data[0]?.label} data-first-balance={data[0]?.actual} data-last-date={data.at(-1)?.label} data-anchor-balance={data.find(point => point.label === 'Jun 28, 2026')?.actual}>{children}</div>
   ),
   Area: () => null, Line: () => null,
-  ReferenceDot: ({ shape }: { shape: React.ReactNode }) => <svg>{shape}</svg>,
-  ReferenceLine: ({ label, strokeDasharray }: { label: { value: string }; strokeDasharray: string }) => <span data-dash={strokeDasharray}>{label.value}</span>,
+  ReferenceLine: ({ label, strokeDasharray, shape }: { label: { value: string }; strokeDasharray: string; shape?: React.ReactNode }) =>
+    shape ? <svg>{shape}</svg> : <span data-dash={strokeDasharray}>{label.value}</span>,
   CartesianGrid: () => null, XAxis: () => null,
   YAxis: ({ tickFormatter }: { tickFormatter: (value: number) => string }) => <span data-testid="cash-axis">{tickFormatter(-1_200_000)}</span>,
   Tooltip: ({ content }: { content: (props: { active: boolean; payload: Array<{ payload: object }> }) => React.ReactNode }) => privacy.tooltip ? content({ active: true, payload: [{ payload: privacy.tooltip }] }) : null,
@@ -235,6 +235,8 @@ describe('AICashOutlookChart history ranges', () => {
 describe('forecast event markers', () => {
   function annotatedReport() {
     const report = snapshot('2026-09-25')
+    report.cash_balance_path[7].expected = 21000
+    report.cash_balance_path[90].expected = 500
     report.forecast_events = [
       { day: 7, label: 'Salary', amount: 23000, kind: 'income', source: 'scheduled', event_ref: 'tx:pay', confidence: 'high', reason: 'Upcoming paycheck' },
       { day: 7, label: 'Rent', amount: -3000, kind: 'expense', source: 'inferred', confidence: 'medium', reason: 'Three similar payments' },
@@ -265,6 +267,21 @@ describe('forecast event markers', () => {
     expect(screen.queryByText('Planned purchase')).toBeNull()
   })
 
+  it('colors the incoming segment by direction and blends spending and investment shares', () => {
+    const report = annotatedReport()
+    report.forecast_events!.push({ ...report.forecast_events![1], day: 90, amount: -1500 })
+    report.cash_balance_path[90].expected = -1000
+    render(<AICashOutlookChart snapshot={report} {...props} />)
+    const income = screen.getByRole('button', { name: /Salary, Rent/ })
+    const outflow = screen.getByRole('button', { name: /ETF, Rent/ })
+    const colors = (segment: HTMLElement) => [...segment.querySelectorAll('stop')].map(stop => stop.getAttribute('stop-color'))
+    expect(income.querySelector('line[stroke^="url"]')).toBeInTheDocument()
+    expect(colors(income)).toContain('hsl(var(--success))')
+    expect(colors(income)).not.toContain('var(--review-negative)')
+    expect(colors(outflow)).toContain('var(--review-negative)')
+    expect(colors(outflow)).toContain('hsl(var(--cash-investing))')
+  })
+
   it('removes markers, names, amounts and reasons from the chart, tooltip and details in privacy mode', () => {
     const report = annotatedReport()
     privacy.tooltip = { timestamp: new Date(2026, 9, 2).getTime(), label: 'Oct 2, 2026' }
@@ -273,6 +290,8 @@ describe('forecast event markers', () => {
     privacy.mode = 'hidden'
     rerender(<AICashOutlookChart {...props} snapshot={report} />)
     expect(screen.queryByRole('button', { name: /Salary/ })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Forecast line colors' })).toBeNull()
+    expect(document.querySelector('line[stroke^="url"]')).toBeNull()
     expect(document.body.innerHTML).not.toMatch(/Salary|Upcoming paycheck|Three similar payments|23\s000 HUF|Planned purchase/)
   })
 })

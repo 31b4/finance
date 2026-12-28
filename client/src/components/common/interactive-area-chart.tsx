@@ -2,13 +2,13 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent, ReactNode } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { cn } from '../../lib/utils'
+import { accentColors, type Accent, type ColorStop, type Tint } from './chart-accents'
 import { calendarTicks } from './calendar-ticks'
 
 // Adapted from EasyUI's Interactive Area Chart (MIT; see licenses/easyui.txt).
 // Retains the reference's smooth SVG curve, reveal and scrubbing treatment.
 // Readouts use original observations; bounded controls prevent visual overshoot
 // and every missing observation still breaks the line and fill.
-type Accent = { color: string; weight: number }
 export type AreaChartPoint = {
   date: string
   value: number | null
@@ -46,36 +46,9 @@ const clamp = (value: number, min: number, max: number) => Math.min(Math.max(val
 const finite = (value: number | null | undefined): value is number => value != null && Number.isFinite(value)
 const fullDate = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
-type ColorStop = { offset: number; color: string }
-type Tint = { color: string; center: number; share: number }
 type CurveAccent = {
   index: number; line: string; stops: ColorStop[]; tints: Tint[]
   x1: number; y1: number; x2: number; y2: number
-}
-
-function accentColors(accents: Accent[], base: string) {
-  const parts = accents.filter(part => finite(part.weight) && part.weight > 0)
-  const total = parts.reduce((sum, part) => sum + part.weight, 0)
-  if (!finite(total) || !parts.some(part => part.color !== base)) return null
-
-  // Center each blend on the proportional boundary. Cap its width on both
-  // sides so even a small share retains a stretch of its own color.
-  const stops = [{ offset: 0, color: base }]
-  const tints: Tint[] = []
-  let offset = 0
-  for (const [i, { color, weight }] of parts.entries()) {
-    const share = weight / total
-    if (color !== base) tints.push({ color, center: offset + share / 2, share })
-    const fade = (neighbor?: Accent) => neighbor
-      ? Math.min(0.06, Math.min(weight, neighbor.weight) / total / 3)
-      : Math.min(0.16, weight / total / 3)
-    stops.push({ offset: offset + fade(parts[i - 1]), color })
-    offset += share
-    stops.push({ offset: offset - fade(parts[i + 1]), color })
-  }
-
-  stops.push({ offset: 1, color: base })
-  return { stops, tints }
 }
 
 // A repeating dot pattern keeps the number of SVG elements independent of
