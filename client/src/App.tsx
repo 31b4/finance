@@ -14,7 +14,7 @@ import { FinancePageLoader } from './components/common/FinancePageLoader'
 import { FinanceDataStatus } from './components/common/FinanceDataStatus'
 import { AccountList } from './components/dashboard-module/AccountList'
 import { AccountShortcuts } from './components/dashboard-module/AccountShortcuts'
-import { parseDashboardFilters } from './navigation/filters'
+import { parseAnalyticsFilters, parseDashboardFilters } from './navigation/filters'
 import { SearchPalette } from './components/search-module/SearchPalette'
 import { useHasUnsavedChanges } from './navigation/UnsavedChanges'
 import { version as APP_VERSION } from '../../package.json'
@@ -185,6 +185,7 @@ function App() {
         {view !== 'dashboard' && view !== 'investments' && view !== 'recurring' && view !== 'settings' && <div className="mb-5 hidden items-center justify-between lg:flex"><h1 className="text-2xl font-semibold tracking-tight">{title}</h1></div>}
         <FinanceDataStatus compact={view === 'dashboard'} datasets={visibleData} onRetry={() => { void finance.handleDataChange() }} />
         {initialLoading && <FinancePageLoader view={view} accounts={dataStatus.accounts.loaded ? finance.accounts : undefined}
+          analyticsPeriod={view === 'analytics' ? parseAnalyticsFilters(new URLSearchParams(search)).period : undefined}
           calendar={view === 'dashboard' && parseDashboardFilters(new URLSearchParams(search)).view === 'calendar'} />}
         <div hidden={initialLoading}>
           <Outlet context={{ finance, masterCurrency, investments, outlook, analyticsVisible: navigationReady && visibleMenus.analytics } satisfies FinancePageContext} />

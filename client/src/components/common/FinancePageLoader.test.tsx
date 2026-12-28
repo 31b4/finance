@@ -24,6 +24,14 @@ describe('initial widget skeletons', () => {
       .toEqual(['expenses-chart', 'top-expenses'])
   })
 
+  it('reserves separate space for both breakdowns on long-range Analytics links', () => {
+    const { container, rerender } = render(<FinancePageLoader view="analytics" analyticsPeriod="year" />)
+    const breakdowns = () => container.querySelectorAll('[data-skeleton-widget$="-breakdown"]')
+    expect(breakdowns()).toHaveLength(2)
+    rerender(<FinancePageLoader view="analytics" analyticsPeriod="month" />)
+    expect(breakdowns()).toHaveLength(1)
+  })
+
   it('omits cash charts for a known portfolio without cash accounts', () => {
     const { container } = render(<FinancePageLoader view="analytics" accounts={[{ type: 'investment' }]} />)
     expect(container.querySelector('[data-skeleton-widget="cash-balance-trend"]')).toBeNull()
