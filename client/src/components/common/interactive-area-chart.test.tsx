@@ -77,7 +77,7 @@ describe('InteractiveAreaChart', () => {
     const [base, overlay] = primary.querySelectorAll('path[fill=none]')
     expect(base).toHaveAttribute('d', original)
     expect(overlay).toHaveAttribute('d', `M${x1} ${y1} C${drop}`)
-    const gradient = primary.querySelector('linearGradient')!
+    const gradient = overlay.parentElement!.querySelector('linearGradient')!
     expect(overlay).toHaveAttribute('stroke', `url(#${gradient.id})`)
     expect(gradient).toHaveAttribute('gradientUnits', 'userSpaceOnUse')
     expect(['x1', 'y1', 'x2', 'y2'].map(key => Number(gradient.getAttribute(key)))).toEqual([x1, y1, x2, y2])
@@ -86,33 +86,42 @@ describe('InteractiveAreaChart', () => {
     const offsets = stops.map(stop => Number(stop.getAttribute('offset')))
     expect(offsets.every((offset, i) => !i || offset > offsets[i - 1])).toBe(true)
     expect((offsets[2] + offsets[3]) / 2).toBeCloseTo(2 / 3)
+
+    const fill = primary.querySelector('linearGradient[y2="0"]')!
+    const fillStops = [...fill.querySelectorAll('stop')]
+    expect(fillStops.map(stop => stop.getAttribute('stop-color'))).toEqual(stops.map(stop => stop.getAttribute('stop-color')))
+    const positions = fillStops.map(stop => Number(stop.getAttribute('offset')))
+    const width = Number(fill.getAttribute('x2')) - Number(fill.getAttribute('x1'))
+    expect((positions[5] - positions[0]) * width).toBeGreaterThan(1)
+    expect(positions.every((p, i) => p >= 0 && p <= 1 && (!i || p > positions[i - 1]))).toBe(true)
   })
 
-  it('tints only the fill below each continuous run with its own non-interactive accent shadow', () => {
+  it('fades the actual area to transparent at the baseline and keeps adjacent highlights in date order', () => {
     const accents = [{ color: 'red', weight: 2 }, { color: 'gold', weight: 1 }]
     const data = [200, 150, 100, null, 200, 125, 100].map((value, i) => ({
       date: '2026-10-0' + (i + 1), value, accents, projected: i === 6,
     }))
     const { container, rerender } = render(<InteractiveAreaChart {...props} data={data} />)
-    const filter = container.querySelector('filter')!
-    expect(filter).toHaveAttribute('filterUnits', 'userSpaceOnUse')
-    expect(filter.querySelector('feGaussianBlur')).toBeInTheDocument()
-    const shadows = container.querySelectorAll('[data-series=value] use[filter]')
-    expect(shadows).toHaveLength(2)
-    for (const [i, shadow] of shadows.entries()) {
-      const parent = shadow.parentElement!
-      expect(parent).toHaveAttribute('pointer-events', 'none')
-      const run = parent.parentElement!
-      const clip = run.querySelector('clipPath')!
-      expect(parent).toHaveAttribute('clip-path', `url(#${clip.id})`)
-      expect(clip.querySelector('use')).toHaveAttribute('href', '#' + run.querySelector('path')!.id)
-      const highlights = run.querySelector('path[data-observation]')!.parentElement!
-      expect(highlights.querySelectorAll('path')).toHaveLength(i === 0 ? 2 : 1)
-      expect(shadow).toHaveAttribute('href', '#' + highlights.id)
-      expect(shadow).toHaveAttribute('filter', `url(#${filter.id})`)
+    const mask = container.querySelector('mask')!
+    const fade = container.querySelector('defs linearGradient')!
+    expect(mask.querySelector('rect')).toHaveAttribute('fill', `url(#${fade.id})`)
+    expect(fade).toHaveAttribute('y1', '0')
+    expect(fade).toHaveAttribute('y2', '1')
+    expect(fade.lastElementChild).toHaveAttribute('stop-opacity', '0')
+    const areas = container.querySelectorAll('[data-series=value] path[mask]')
+    expect(areas).toHaveLength(2)
+    for (const [i, area] of areas.entries()) {
+      const gradient = area.parentElement!.querySelector('linearGradient[y2="0"]')!
+      expect(area).toHaveAttribute('fill', `url(#${gradient.id})`)
+      expect(area).toHaveAttribute('mask', `url(#${mask.id})`)
+      expect(gradient.querySelectorAll('stop[stop-color=red]')).toHaveLength(i === 0 ? 4 : 2)
+      const offsets = [...gradient.querySelectorAll('stop')].map(stop => Number(stop.getAttribute('offset')))
+      expect(offsets.every((p, j) => !j || p >= offsets[j - 1])).toBe(true)
     }
+    expect(container.querySelector('filter')).toBeNull()
+    expect(container.querySelector('path[stroke-dasharray="5 4"]')!.parentElement!.querySelector('path[mask]')).toBeNull()
     rerender(<InteractiveAreaChart {...props} />)
-    expect(container.querySelector('filter, use[filter]')).toBeNull()
+    expect(container.querySelector('mask, path[mask]')).toBeNull()
   })
 
   it('only accents actual moves and preserves gaps, flat closes, trend and projections', () => {
@@ -123,8 +132,8 @@ describe('InteractiveAreaChart', () => {
       { date: '2026-10-13', value: 250, reference: 120, projected: true },
     ].map(point => ({ ...point, accents }))
     const { container } = render(<InteractiveAreaChart {...props} data={data} reference={{ label: 'Trend', color: 'gray' }} />)
-    expect(container.querySelectorAll('linearGradient[gradientUnits=userSpaceOnUse]')).toHaveLength(1)
-    expect(container.querySelectorAll('[data-series=value] stop[stop-color=green]')).toHaveLength(2)
+    expect(container.querySelectorAll('path[data-observation]')).toHaveLength(1)
+    expect(container.querySelectorAll('[data-series=value] stop[stop-color=green]')).toHaveLength(4)
     expect(container.querySelectorAll('[data-series=value] path[stroke-dasharray="5 4"]')).toHaveLength(1)
     expect(container.querySelectorAll('[data-series=reference] path[stroke=gray]')).toHaveLength(2)
     expect(container.innerHTML).not.toMatch(/NaN|Infinity/)

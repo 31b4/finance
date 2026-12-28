@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent, ReactNode } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { cn } from '../../lib/utils'
@@ -46,17 +46,20 @@ const clamp = (value: number, min: number, max: number) => Math.min(Math.max(val
 const finite = (value: number | null | undefined): value is number => value != null && Number.isFinite(value)
 const fullDate = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
-const CurveAccent = memo(function CurveAccent({ id, index, line, base, accents, x1, y1, x2, y2 }: {
-  id: string; index: number; line: string; base: string; accents: Accent[]
+type ColorStop = { offset: number; color: string }
+type CurveAccent = {
+  index: number; line: string; stops: ColorStop[]
   x1: number; y1: number; x2: number; y2: number
-}) {
+}
+
+function accentStops(accents: Accent[], base: string): ColorStop[] {
   const parts = accents.filter(part => finite(part.weight) && part.weight > 0)
   const total = parts.reduce((sum, part) => sum + part.weight, 0)
-  if (!finite(total) || !parts.some(part => part.color !== base)) return null
+  if (!finite(total) || !parts.some(part => part.color !== base)) return []
 
   // Center each blend on the proportional boundary. Cap its width on both
   // sides so even a small share retains a stretch of its own color.
-  const stops: { offset: number; color: string }[] = []
+  const stops = [{ offset: 0, color: base }]
   let offset = 0
   for (const [i, { color, weight }] of parts.entries()) {
     const fade = (neighbor?: Accent) => neighbor
@@ -67,17 +70,29 @@ const CurveAccent = memo(function CurveAccent({ id, index, line, base, accents, 
     stops.push({ offset: offset - fade(parts[i + 1]), color })
   }
 
-  // A day's width can be less than a pixel. Follow the endpoints of the
-  // original curve so even nearly vertical moves show the full transition.
-  return <>
-    <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={x1} y1={y1} x2={x2} y2={y2}>
-      <stop offset={0} stopColor={base} />
-      {stops.map((stop, i) => <stop key={i} offset={stop.offset} stopColor={stop.color} />)}
-      <stop offset={1} stopColor={base} />
-    </linearGradient>
-    <path data-observation={index} d={line} fill="none" stroke={`url(#${id})`} />
-  </>
-})
+  stops.push({ offset: 1, color: base })
+  return stops
+}
+
+// Project the stroke colors down into the area. Give subpixel days enough
+// width to read and end each transition halfway to the next highlighted move.
+function fillStops(moves: CurveAccent[], left: number, width: number): ColorStop[] {
+  const feather = clamp(width * 0.04, 8, 24)
+  return moves.flatMap(({ x1, x2, stops }, i) => {
+    const previous = moves[i - 1], next = moves[i + 1]
+    const start = Math.max(x1 - feather, previous ? (previous.x2 + x1) / 2 : left)
+    const end = Math.min(x2 + feather, next ? (x2 + next.x1) / 2 : left + width)
+    const from = (start + x1) / 2, to = (end + x2) / 2
+    return stops.map(({ offset, color }) => {
+      const position = offset === 0 ? start : offset === 1 ? end : from + offset * (to - from)
+      return { offset: (position - left) / width, color }
+    })
+  })
+}
+
+const baseFillOpacity = 0.18
+const renderStops = (stops: ColorStop[], fillBase?: string) => stops.map(({ offset, color }, i) =>
+  <stop key={i} offset={offset} stopColor={color} stopOpacity={fillBase ? (color === fillBase ? baseFillOpacity : 0.28) : undefined} />)
 
 export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(var(--primary))', title, controls, showChange = false, periodLabel = 'in period', reference, hidden = false, showReadout = false, className, activeIndex, onInspect, showTooltip = true, plotLegend, getDetails, footer }: InteractiveAreaChartProps) {
   const uid = useId().replaceAll(':', '')
@@ -138,13 +153,13 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
     .map(tick => ({ key: tick.date, x: at(Date.parse(`${tick.date}T00:00:00Z`)), text: tick.label, major: tick.major }))
 
   const paths = (key: 'value' | 'reference', step = false) => {
-    const segments: { line: string; area: string; single: number | null; projected: boolean; overlays: ReactNode[] }[] = []
+    const segments: { line: string; area: string; single: number | null; projected: boolean; overlays: CurveAccent[] }[] = []
     let segment: number[] = []
     const flush = () => {
       if (!segment.length) return
       const first = segment[0], last = segment[segment.length - 1]
       const projected = key === 'value' && !!data[last].projected
-      const overlays: ReactNode[] = []
+      const overlays: CurveAccent[] = []
       const line = `M${x(first)} ${y(data[first][key]!)}` + segment.slice(1).map((i, offset) => {
         if (step || projected) return ` H${x(i)} V${y(data[i][key]!)}`
         const position = offset + 1
@@ -164,8 +179,8 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
         const curve = ` C${x1 + third} ${c1y} ${x2 - third} ${c2y} ${x2} ${y2}`
         const accents = data[i].accents
         if (key === 'value' && y1 !== y2 && accents?.length) {
-          overlays.push(<CurveAccent key={i} index={i} id={`${uid}-accent-${i}`} base={color} accents={accents}
-            line={`M${x1} ${y1}${curve}`} x1={x1} y1={y1} x2={x2} y2={y2} />)
+          const stops = accentStops(accents, color)
+          if (stops.length) overlays.push({ index: i, stops, line: `M${x1} ${y1}${curve}`, x1, y1, x2, y2 })
         }
         return curve
       }).join('')
@@ -186,6 +201,32 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
     return segments
   }
 
+  // Inspection moves the cursor and readout without rebuilding every color stop.
+  const { valueSeries, hasAccents } = useMemo(() => {
+    const valuePaths = hidden ? [] : paths('value')
+    const valueSeries = valuePaths.map((path, i) => {
+      const fill = `${uid}-colors-${i}`
+      const shaded = path.overlays.length > 0
+      return <g key={i} strokeWidth={2}>
+        {shaded && <linearGradient id={fill} gradientUnits="userSpaceOnUse" x1={pad.left} x2={pad.left + innerWidth} y1={0} y2={0}>
+          {renderStops(fillStops(path.overlays, pad.left, innerWidth), color)}
+        </linearGradient>}
+        <path d={path.area} fill={`url(#${shaded ? fill : uid + '-fill'})`} fillOpacity={shaded ? undefined : baseFillOpacity}
+          mask={shaded ? `url(#${uid}-fade)` : undefined} />
+        <path d={path.line} fill="none" stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={path.projected ? '5 4' : undefined} />
+        {/* Follow the actual endpoints on the line, even on nearly vertical days. */}
+        {path.overlays.map(({ index, line, x1, y1, x2, y2, stops }) => <g key={index}>
+          <linearGradient id={`${uid}-accent-${index}`} gradientUnits="userSpaceOnUse" x1={x1} y1={y1} x2={x2} y2={y2}>
+            {renderStops(stops)}
+          </linearGradient>
+          <path data-observation={index} d={line} fill="none" stroke={`url(#${uid}-accent-${index})`} />
+        </g>)}
+        {path.single !== null && <circle cx={x(path.single)} cy={y(data[path.single].value!)} r={3} fill={color} />}
+      </g>
+    })
+    return { valueSeries, hasAccents: valuePaths.some(path => path.overlays.length) }
+  }, [data, color, uid, hidden, innerWidth, bottom, low, high])
+
   const scrub = (event: PointerEvent<SVGSVGElement>) => {
     const box = event.currentTarget.getBoundingClientRect()
     if (!data.length || box.width === 0) return
@@ -204,10 +245,6 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
   if (hidden) return <><div className="flex flex-wrap items-start justify-between gap-3">{title && <h3 className="text-[13px] text-muted-foreground">{title}</h3>}{controls}</div><div className={cn('flex h-60 items-center justify-center text-sm text-muted-foreground', className)}>Chart hidden for privacy</div>{footer && <div className="mt-3 flex flex-wrap items-center justify-end gap-2">{footer}</div>}</>
   if (!data.length) return <div className={cn('flex h-60 items-center justify-center text-sm text-muted-foreground', className)}>No data in this period</div>
 
-  const valuePaths = paths('value')
-  // Narrow the tint in dense views so nearby movements keep distinct colors.
-  const accentCount = valuePaths.reduce((count, path) => count + path.overlays.length, 0)
-  const spread = clamp(innerWidth / (5 * Math.max(1, accentCount)), 3, 10)
   return <div className="min-w-0">
     {showReadout && <div className="mb-4 flex flex-col items-start justify-between gap-3 min-[480px]:flex-row min-[480px]:gap-4">
       <div className="min-w-0" aria-live="polite" aria-atomic="true">
@@ -243,15 +280,16 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
           inspect(next)
         }}>
         <defs>
-          {accentCount > 0 && <filter id={`${uid}-shadow`} filterUnits="userSpaceOnUse"
-            x={0} y={0} width={width} height={height} colorInterpolationFilters="sRGB">
-            <feGaussianBlur stdDeviation={`${spread} ${spread + 4}`} />
-          </filter>}
           <clipPath id={`${uid}-clip`}><motion.rect key={seriesKey} x={0} y={0} height={height} initial={reduce ? false : { width: 0 }} animate={{ width }} transition={{ duration: reduce ? 0 : 1.1, ease: [0.77, 0, 0.175, 1] }} /></clipPath>
           <linearGradient id={`${uid}-fill`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity={0.18} />
+            <stop offset="0%" stopColor={color} />
             <stop offset="100%" stopColor={color} stopOpacity={0} />
           </linearGradient>
+          {/* Apply the same vertical fade to the ordinary and multicolor areas. */}
+          {hasAccents && <mask id={`${uid}-fade`}
+            maskContentUnits="objectBoundingBox" style={{ maskType: 'alpha' }}>
+            <rect width="1" height="1" fill={`url(#${uid}-fill)`} />
+          </mask>}
         </defs>
         <g aria-hidden="true">
           {ticks.map((value, i) => <g key={i}>
@@ -269,24 +307,7 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
             {path.single !== null && <circle cx={x(path.single)} cy={y(data[path.single].reference!)} r={2} fill={reference.color} />}
           </g>)}</g>}
           <g data-series="value" clipPath={`url(#${uid}-clip)`}>
-            {valuePaths.map((path, i) => {
-              const id = `${uid}-value-${i}`
-              const shaded = path.overlays.length > 0
-              return <g key={i} strokeWidth={2}>
-                <path id={`${id}-area`} d={path.area} fill={`url(#${uid}-fill)`} />
-                {/* Blur a wider copy of the same gradients, then clip to the actual fill.
-                    One pass per continuous path keeps steep moves visible without bleeding into gaps. */}
-                {shaded && <>
-                  <clipPath id={`${id}-below`}><use href={`#${id}-area`} /></clipPath>
-                  <g pointerEvents="none" clipPath={`url(#${id}-below)`}>
-                    <use href={`#${id}-accents`} strokeWidth={spread * 2} opacity={0.32} filter={`url(#${uid}-shadow)`} />
-                  </g>
-                </>}
-                <path d={path.line} fill="none" stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={path.projected ? '5 4' : undefined} />
-                {shaded && <g id={`${id}-accents`}>{path.overlays}</g>}
-                {path.single !== null && <circle cx={x(path.single)} cy={y(data[path.single].value!)} r={3} fill={color} />}
-              </g>
-            })}
+            {valueSeries}
             {data.map((point, i) => point.marker && finite(point.value) &&
               <g key={point.date} strokeWidth={2} data-observation={point.markerColors ? i : undefined}>
                 {point.markerColors && <circle cx={x(i)} cy={y(point.value)} r={9} fill="transparent" />}
