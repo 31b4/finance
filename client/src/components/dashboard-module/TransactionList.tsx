@@ -179,7 +179,6 @@ export function TransactionList({
     date: getLocalDateString(),
     type: 'expense' as 'expense' | 'income' | 'transfer',
     manual_price: '', // For investment accounts - manual price override
-    exclude_from_estimate: false
   })
   const originalTransferRef = useRef<{ data: typeof formData; rate: number | null; rateDraft: string } | null>(null)
   const [transferSaveError, setTransferSaveError] = useState<string | null>(null)
@@ -469,7 +468,6 @@ export function TransactionList({
       date: getLocalDateString(),
       type: 'expense',
       manual_price: '',
-      exclude_from_estimate: false
     })
     resetTransferRateState()
   }
@@ -488,7 +486,6 @@ export function TransactionList({
       date: getLocalDateString(),
       type: 'expense',
       manual_price: '',
-      exclude_from_estimate: false
     })
     resetTransferRateState()
     setIsAccountOpen(false)
@@ -573,7 +570,6 @@ export function TransactionList({
           account_id: formData.account_id,
           date: formData.date,
           description: formData.description.trim() || null,
-          exclude_from_estimate: type === 'expense' ? formData.exclude_from_estimate : false,
           lines: body,
         }),
       })
@@ -701,7 +697,6 @@ export function TransactionList({
               amount: finalAmount,
               description: formData.description,
               date: formData.date,
-              exclude_from_estimate: formData.type === 'expense' ? formData.exclude_from_estimate : false
             }),
           })
           setEditingId(null)
@@ -728,7 +723,6 @@ export function TransactionList({
               description: formData.description,
               date: formData.date,
               price: price, // Include price for investment accounts
-              exclude_from_estimate: formData.type === 'expense' ? formData.exclude_from_estimate : false
             }),
           })
         }
@@ -782,7 +776,6 @@ export function TransactionList({
       date: lines[0].date,
       type: total >= 0 ? 'income' : 'expense',
       manual_price: '',
-      exclude_from_estimate: !!lines[0].exclude_from_estimate,
     })
     setSplitLines(lines.map(line => ({
       ...newSplitLine(line.category_id || '', formatAmount(Math.abs(line.amount))),
@@ -885,7 +878,6 @@ export function TransactionList({
         date: outgoing.date,
         type: 'transfer' as const,
         manual_price: '',
-        exclude_from_estimate: false
       }
       setFormData(transferData)
       const isDifferentCurrency = outgoingAccount && incomingAccount
@@ -935,7 +927,6 @@ export function TransactionList({
       date: tx.date,
       type: isIncome ? 'income' : 'expense',
       manual_price: priceValue,
-      exclude_from_estimate: !!tx.exclude_from_estimate
     })
     setEditingId(tx.id)
     setIsAccountOpen(false)
@@ -1913,21 +1904,6 @@ export function TransactionList({
                     </div>
                   )}
                   {splitLines && isUpcomingForm && !editingPendingSplit && <p className="col-span-2 text-xs text-destructive">A split cannot be dated in the future.</p>}
-                  {formData.type === 'expense' && (
-                    <div className="col-span-2">
-                      <label className="flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={formData.exclude_from_estimate}
-                          onChange={e => setFormData({...formData, exclude_from_estimate: e.target.checked})}
-                          className="w-4 h-4 rounded border-gray-300 text-primary focus:ring-primary"
-                        />
-                        <span className="text-sm text-muted-foreground">
-                          Exclude from estimate calculation (one-time expense)
-                        </span>
-                      </label>
-                    </div>
-                  )}
                 </div>
                 {addedAnother && !editingId && !editingSplitId && <p role="status" className="flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-xs text-foreground"><Check className="h-3.5 w-3.5 text-success" />Saved. Type, account and date are kept for the next one.</p>}
                 <div className="flex flex-col gap-2 sm:flex-row-reverse">

@@ -14,7 +14,6 @@ const columns = [
   'description',
   'date',
   'linked_transaction_id',
-  'exclude_from_estimate',
   'status',
   'pending_kind',
   'review_source',
@@ -36,7 +35,6 @@ function values(t: Transaction, now: number): Value[] {
     t.description ?? null,
     t.date,
     t.linked_transaction_id ?? null,
-    t.exclude_from_estimate ? 1 : 0,
     t.status ?? 'posted',
     t.pending_kind ?? 'upcoming',
     t.review_source ?? 'manual',
@@ -139,25 +137,23 @@ export class CashLedgerRepository {
     }
     for (const t of op.before) {
       const expected = values(t, op.now)
-      // MapRow normalizes nullable legacy booleans/defaults and JSON flags.
+      // MapRow normalizes nullable legacy defaults and JSON flags.
       const expression = (c: (typeof columns)[number]) =>
-        c === 'exclude_from_estimate'
-          ? `COALESCE(${c},0)`
-          : c === 'status'
-            ? "COALESCE(status,'posted')"
-            : c === 'pending_kind'
-              ? "COALESCE(pending_kind,'upcoming')"
-              : c === 'review_source'
-                ? "COALESCE(review_source,'manual')"
-                : c === 'review_flags'
-                  ? "CASE WHEN json_valid(review_flags) THEN json(review_flags) ELSE '[]' END"
-                  : c
+        c === 'status'
+          ? "COALESCE(status,'posted')"
+          : c === 'pending_kind'
+            ? "COALESCE(pending_kind,'upcoming')"
+            : c === 'review_source'
+              ? "COALESCE(review_source,'manual')"
+              : c === 'review_flags'
+                ? "CASE WHEN json_valid(review_flags) THEN json(review_flags) ELSE '[]' END"
+                : c
       conditions.push(
         `EXISTS (SELECT 1 FROM transactions WHERE ${columns.map((c) => `${expression(c)} IS ?`).join(' AND ')})`,
       )
       // Preserve an actual null legacy timestamp in snapshot guards.
-      expected[15] = t.created_at ?? null
-      expected[16] = t.updated_at ?? null
+      expected[columns.indexOf('created_at')] = t.created_at ?? null
+      expected[columns.indexOf('updated_at')] = t.updated_at ?? null
       bindings.push(...expected)
     }
     if (op.split) {

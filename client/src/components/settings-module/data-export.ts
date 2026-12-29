@@ -47,15 +47,14 @@ export async function createCSVExport(): Promise<string> {
   const accounts = new Map(data.accounts.map(account => [account.id, account]))
   const categories = new Map(data.categories.map(category => [category.id, category]))
   const headers = ['Date', 'Transaction ID', 'Account ID', 'Account', 'Account Currency',
-    'Category ID', 'Category', 'Type', 'Amount', 'Description', 'Linked Transaction ID', 'Exclude from estimate']
+    'Category ID', 'Category', 'Type', 'Amount', 'Description', 'Linked Transaction ID']
   const rows = data.transactions.filter(tx => tx.status === 'posted').map(tx => {
     const account = accounts.get(tx.account_id)
     const category = categories.get(tx.category_id)
     return [field(tx, 'date'), field(tx, 'id'), field(tx, 'account_id'), field(account, 'name'),
       field(account, 'currency'), field(tx, 'category_id'), field(category, 'name'),
       tx.linked_transaction_id ? 'Transfer' : Number(tx.amount) >= 0 ? 'Income' : 'Expense',
-      field(tx, 'amount'), field(tx, 'description'), field(tx, 'linked_transaction_id'),
-      tx.exclude_from_estimate ? 'Yes' : 'No']
+      field(tx, 'amount'), field(tx, 'description'), field(tx, 'linked_transaction_id')]
   })
   return [headers, ...rows].map(row => row.map(escapeCSV).join(',')).join('\n')
 }

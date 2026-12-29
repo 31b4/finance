@@ -17,7 +17,6 @@ export class TransactionSplitController {
       description: split.description,
       account_id: lines[0].account_id,
       date: lines[0].date,
-      exclude_from_estimate: lines[0].exclude_from_estimate === true,
       total,
       lines: lines.map(TransactionMapper.toResponseDto),
     }

@@ -604,7 +604,6 @@ export function AccountList({ accounts, onAccountAdded, loading, manage = false,
       adjustment_split: {
         date: save.date,
         description: save.description,
-        exclude_from_estimate: save.excludeFromEstimate,
         lines: save.lines,
       },
     } : {
@@ -615,7 +614,6 @@ export function AccountList({ accounts, onAccountAdded, loading, manage = false,
         amount: line.amount,
         category_id: line.category_id || '',
         date: save.date,
-        exclude_from_estimate: save.excludeFromEstimate,
       }],
     }
     await apiFetch(`${API_BASE_URL}/accounts/${accountId}`, {

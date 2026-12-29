@@ -25,6 +25,7 @@ describe('AdjustmentComposer', () => {
     const user = userEvent.setup()
     const { onSave } = setup()
     const dialog = screen.getByRole('dialog')
+    expect(within(dialog).queryByText(/Exclude from estimate/)).not.toBeInTheDocument()
     expect(dialog).toHaveTextContent('Balance adjustment · OTP Bank')
     expect(dialog).toHaveTextContent('−48 600')
     expect(dialog).toHaveTextContent('Balance 2 889 100 → 2 840 500 HUF')
@@ -33,7 +34,7 @@ describe('AdjustmentComposer', () => {
     await user.selectOptions(within(dialog).getByLabelText('Category'), 'groceries')
     await user.type(within(dialog).getByLabelText('Description'), ' Spar ')
     await user.click(within(dialog).getByRole('button', { name: 'Save and update balance' }))
-    expect(onSave).toHaveBeenCalledWith({ date: '2026-10-14', description: 'Spar', excludeFromEstimate: false,
+    expect(onSave).toHaveBeenCalledWith({ date: '2026-10-14', description: 'Spar',
       lines: [{ category_id: 'groceries', amount: -48600, note: null }] })
   })
 

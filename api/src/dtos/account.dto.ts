@@ -8,7 +8,6 @@ export interface SplitTransactionDto {
   amount: number
   category_id: string
   date: string
-  exclude_from_estimate?: boolean
 }
 
 export interface HoldingOpeningDto {

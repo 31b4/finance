@@ -34,7 +34,6 @@ export interface SplitWrite {
   account_id: string
   date: string
   description: string | null
-  exclude_from_estimate: boolean
   lines: SplitLineWrite[]
   total: number
   pending?: PendingSplitReview
@@ -85,7 +84,6 @@ export class TransactionSplitRepository {
       amount: line.amount,
       description: line.description,
       date: split.date,
-      exclude_from_estimate: split.exclude_from_estimate,
       status: pending ? 'pending' : 'posted',
       pending_kind: pending?.pending_kind ?? 'upcoming',
       review_source: pending?.review_source ?? 'manual',

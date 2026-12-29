@@ -77,7 +77,6 @@ export function setupRoutes(
 
   // Dashboard
   app.get('/dashboard/net-worth', (c) => dashboardController.getNetWorth(c))
-  app.get('/dashboard/spending-estimate', (c) => dashboardController.getSpendingEstimate(c))
   app.get('/financial-outlook/latest', (c) => financialOutlookController.getLatest(c))
   app.get('/financial-outlook-snapshots', (c) => financialOutlookController.getHistory(c))
 

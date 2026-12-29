@@ -12,7 +12,6 @@ type Upcoming = {
   date: string
   category_id: string | null
   description: string | null
-  exclude_from_estimate: number
   status: 'pending' | 'cancelled'
 }
 type Schedule = RecurringScheduleRow
@@ -138,7 +137,7 @@ export class Management {
         : await this.db
             .prepare(
               `SELECT id,account_id,amount,date,description,
-      category_id,exclude_from_estimate,status FROM transactions WHERE id=? AND ${ordinary}`,
+      category_id,status FROM transactions WHERE id=? AND ${ordinary}`,
             )
             .bind(id)
             .first<Upcoming>()
@@ -150,7 +149,6 @@ export class Management {
       ...before,
       ...changes,
       id,
-      exclude_from_estimate: Number(changes.exclude_from_estimate ?? before?.exclude_from_estimate ?? 0),
       status: action === 'decline' ? 'cancelled' : 'pending',
     } as Upcoming
     requireAmount(after.amount)
@@ -343,7 +341,6 @@ export class Management {
         row.amount,
         row.date,
         row.description,
-        row.exclude_from_estimate,
         now,
         row.id,
       ]
@@ -352,8 +349,8 @@ export class Management {
           db
             .prepare(
               `INSERT INTO transactions(account_id,category_id,amount,date,description,
-        exclude_from_estimate,updated_at,id,created_at,status,pending_kind,review_source)
-        VALUES(?,?,?,?,?,?,?,?,?,'pending','upcoming','chatgpt_mcp')`,
+        updated_at,id,created_at,status,pending_kind,review_source)
+        VALUES(?,?,?,?,?,?,?,?,'pending','upcoming','chatgpt_mcp')`,
             )
             .bind(...values, now),
         ]
@@ -370,7 +367,7 @@ export class Management {
         db
           .prepare(
             `UPDATE transactions SET account_id=?,category_id=?,amount=?,date=?,description=?,
-        exclude_from_estimate=?,updated_at=? WHERE id=? AND ${ordinary}`,
+        updated_at=? WHERE id=? AND ${ordinary}`,
           )
           .bind(...values),
       ]

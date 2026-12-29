@@ -66,7 +66,6 @@ export class TransactionSplitService {
       account_id: dto.account_id,
       date: dto.date,
       description: dto.description?.trim() || null,
-      exclude_from_estimate: dto.exclude_from_estimate ?? false,
       lines,
       total,
       pending,

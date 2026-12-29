@@ -349,7 +349,6 @@ export class FinanceService {
         category_id: categoryId,
         description,
         date,
-        exclude_from_estimate: input.exclude_from_estimate === true,
         review_flags: [],
       }
     })
@@ -357,7 +356,7 @@ export class FinanceService {
     items.forEach((item, index) => {
       const identity = JSON.stringify({
         type: item.type, amount: item.amount, account_id: item.account_id, category_id: item.category_id,
-        description: item.description, date: item.date, exclude_from_estimate: item.exclude_from_estimate,
+        description: item.description, date: item.date,
       })
       identities.set(identity, [...(identities.get(identity) || []), index])
     })
@@ -393,7 +392,6 @@ export class FinanceService {
         category_id: category?.id || null,
         category_name: category?.name || null,
         description: item.description,
-        exclude_from_estimate: item.exclude_from_estimate,
         warnings: item.review_flags,
         duplicate_candidates: duplicates[index].map(candidate => ({
           transaction_id: candidate.id,
@@ -470,7 +468,6 @@ export class FinanceService {
           category_id: row.category_id || null,
           category_name: row.category_name || null,
           description: row.description || null,
-          exclude_from_estimate: bool(row.exclude_from_estimate),
           status: row.status || 'pending',
           pending_kind: row.pending_kind || 'mcp_review',
           review_source: row.review_source || 'chatgpt_mcp',
@@ -509,7 +506,6 @@ export class FinanceService {
         || typeof item.account_id !== 'string' || !item.account_id
         || (item.category_id !== null && typeof item.category_id !== 'string')
         || (item.description !== null && typeof item.description !== 'string')
-        || typeof item.exclude_from_estimate !== 'boolean'
         || !Array.isArray(item.review_flags) || item.review_flags.some(flag => typeof flag !== 'string')) {
         throw proposalError('proposal_corrupt', `stored proposal item ${index + 1} is invalid`)
       }
@@ -546,8 +542,8 @@ export class FinanceService {
       ]
       for (const item of items) {
         statements.push(this.env.DB.prepare(
-          "INSERT INTO transactions (id, account_id, category_id, amount, description, date, linked_transaction_id, exclude_from_estimate, status, confirmed_at, cancelled_at, created_at, updated_at, pending_kind, review_source, review_batch_id, review_flags) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 'pending', NULL, NULL, ?, ?, 'mcp_review', 'chatgpt_mcp', ?, ?)"
-        ).bind(item.draft_id, item.account_id, item.category_id, item.signed_amount, item.description, item.date, item.exclude_from_estimate ? 1 : 0, createdAt, createdAt, proposalId, JSON.stringify(item.review_flags)))
+          "INSERT INTO transactions (id, account_id, category_id, amount, description, date, linked_transaction_id, status, confirmed_at, cancelled_at, created_at, updated_at, pending_kind, review_source, review_batch_id, review_flags) VALUES (?, ?, ?, ?, ?, ?, NULL, 'pending', NULL, NULL, ?, ?, 'mcp_review', 'chatgpt_mcp', ?, ?)"
+        ).bind(item.draft_id, item.account_id, item.category_id, item.signed_amount, item.description, item.date, createdAt, createdAt, proposalId, JSON.stringify(item.review_flags)))
         statements.push(this.env.DB.prepare(
           "INSERT INTO audit_log (id, action, entity, entity_id, details, created_at) VALUES (?, 'CREATE', 'transaction', ?, ?, ?)"
         ).bind(crypto.randomUUID(), item.draft_id, JSON.stringify({ origin: 'chatgpt_mcp', batch_id: proposalId }), createdAt))

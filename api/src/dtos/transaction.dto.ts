@@ -9,7 +9,6 @@ export interface CreateTransactionDto {
   date: string
   price?: number
   linked_transaction_id?: string
-  exclude_from_estimate?: boolean
   status?: Extract<TransactionStatus, 'pending' | 'posted'>
 }
 
@@ -27,7 +26,6 @@ export interface UpdateTransactionDto {
   price?: number
   description?: string | null
   date?: string
-  exclude_from_estimate?: boolean
 }
 
 export interface TransactionResponseDto {
@@ -39,7 +37,6 @@ export interface TransactionResponseDto {
   date: string
   price?: number
   linked_transaction_id?: string
-  exclude_from_estimate?: boolean
   schedule_id?: string | null
   can_revert_actual?: boolean
   revert_preview?: RecurringActual

@@ -35,13 +35,4 @@ describe('dashboard currency safety', () => {
     const rows = [accounts[0], { ...accounts[1], exclude_from_net_worth: true }, { ...accounts[2], type: 'investment', currency: 'SHARE' }]
     expect(await service(rows).getNetWorth()).toMatchObject({ net_worth: 100_000, missing_currencies: [] })
   })
-  it('fails a spending estimate explicitly rather than using a raw foreign expense', async () => {
-    rates({ HUF: 1 })
-    const dashboard = new DashboardService(
-      { findAll: async () => accounts } as never,
-      { findAll: async () => [{ id: 'expense', account_id: 'usd', amount: -100, date: '2026-09-01' }] } as never,
-      {} as never, {} as never,
-    )
-    await expect(dashboard.getSpendingEstimate('month')).rejects.toMatchObject({ code: 'EXCHANGE_RATE_UNAVAILABLE', statusCode: 503 })
-  })
 })

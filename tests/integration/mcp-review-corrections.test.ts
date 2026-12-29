@@ -53,15 +53,15 @@ describe('MCP review draft corrections on shared D1', () => {
     const revisionBefore = await revision()
     const projectedBefore = await f.tool('get_recurring_forecast', { currency: 'HUF', start_date: '2026-01-15', end_date: '2026-01-16' })
     const preview = await prepare([{ draft_id: original.id, action: 'edit', changes: {
-      type: 'income', amount: 85, account_id: 'savings', category_id: 'bonus', description: 'Correction', date: '2026-01-14', exclude_from_estimate: true,
+      type: 'income', amount: 85, account_id: 'savings', category_id: 'bonus', description: 'Correction', date: '2026-01-14',
     } }])
     expect(preview.preview[0]).toMatchObject({ action: 'edit', before: { amount: 50, account_id: 'cash', currency: 'HUF' },
-      after: { amount: 85, signed_amount: 85, account_id: 'savings', category_id: 'bonus', description: 'Correction', date: '2026-01-14', exclude_from_estimate: true } })
+      after: { amount: 85, signed_amount: 85, account_id: 'savings', category_id: 'bonus', description: 'Correction', date: '2026-01-14' } })
     expect((await f.db.prepare('SELECT amount FROM transactions WHERE id = ?').bind(original.id).first<{ amount: number }>())?.amount).toBe(-50)
     const applied = await f.tool<Applied>('apply_mcp_review_draft_corrections', { proposal_id: preview.proposal_id })
     expect(applied).toMatchObject({ idempotent_replay: false, drafts: [{ action: 'edit', status: 'pending', amount: 85, account_id: 'savings' }] })
-    expect(await f.db.prepare('SELECT account_id, amount, status, pending_kind, review_source, category_id, description, date, exclude_from_estimate FROM transactions WHERE id = ?').bind(original.id).first())
-      .toEqual({ account_id: 'savings', amount: 85, status: 'pending', pending_kind: 'mcp_review', review_source: 'chatgpt_mcp', category_id: 'bonus', description: 'Correction', date: '2026-01-14', exclude_from_estimate: 1 })
+    expect(await f.db.prepare('SELECT account_id, amount, status, pending_kind, review_source, category_id, description, date FROM transactions WHERE id = ?').bind(original.id).first())
+      .toEqual({ account_id: 'savings', amount: 85, status: 'pending', pending_kind: 'mcp_review', review_source: 'chatgpt_mcp', category_id: 'bonus', description: 'Correction', date: '2026-01-14' })
     expect(await f.balances()).toEqual(balances)
     expect(await revision()).toBe(revisionBefore)
     expect(await f.tool('get_recurring_forecast', { currency: 'HUF', start_date: '2026-01-15', end_date: '2026-01-16' }))

@@ -66,10 +66,12 @@ describe('transaction composer: split mode', () => {
     const { onTransactionAdded } = renderList()
     await user.click(screen.getByRole('button', { name: 'New' }))
     await user.selectOptions(within(dialog()).getByLabelText('Account', { selector: '#account' }), 'otp')
+    expect(within(dialog()).queryByText(/Exclude from estimate/)).not.toBeInTheDocument()
     await user.type(within(dialog()).getByLabelText('Amount'), '48600')
     await user.type(within(dialog()).getByLabelText('Description'), '  Spar ')
     await user.click(within(dialog()).getByRole('button', { name: 'Split into categories' }))
 
+    expect(within(dialog()).queryByText(/Exclude from estimate/)).not.toBeInTheDocument()
     expect(within(dialog()).getByLabelText('Total')).toHaveValue('48 600')
     expect(within(dialog()).queryByLabelText('Category')).not.toBeInTheDocument()
     expect(within(dialog()).getByLabelText('Amount for line 1')).toHaveValue('48 600')
@@ -87,7 +89,7 @@ describe('transaction composer: split mode', () => {
     await waitFor(() => expect(onTransactionAdded).toHaveBeenCalledOnce())
     const save = calls().find(call => call.url.endsWith('/transactions/splits'))
     expect(save).toMatchObject({ method: 'POST', body: {
-      account_id: 'otp', description: 'Spar', exclude_from_estimate: false,
+      account_id: 'otp', description: 'Spar',
       lines: [{ category_id: 'groceries', amount: -37250, note: null }, { category_id: 'household', amount: -11350, note: 'Cleaning' }],
     } })
     expect(calls().some(call => call.url.endsWith('/transactions') && call.method === 'POST')).toBe(false)

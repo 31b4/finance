@@ -17,7 +17,6 @@ export const CreateTransactionSchema = z.object({
   date: z.string().regex(dateRegex, 'Date must be YYYY-MM-DD'),
   price: z.number().positive().optional(),
   linked_transaction_id: z.string().optional(),
-  exclude_from_estimate: z.boolean().optional(),
   status: z.enum(['posted', 'pending']).optional(),
 })
 
@@ -35,7 +34,6 @@ export const UpdateTransactionSchema = z.object({
   price: z.number().finite().positive('price must be positive').optional(),
   description: z.string().max(500).nullable().optional(),
   date: z.string().regex(dateRegex, 'Date must be YYYY-MM-DD').optional(),
-  exclude_from_estimate: z.boolean().optional(),
 }).refine(data => !data.account_id || !data.to_account_id || data.account_id !== data.to_account_id, {
   message: 'account_id and to_account_id must be different',
   path: ['to_account_id'],
