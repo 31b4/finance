@@ -17,12 +17,12 @@ function Sparkline({ review, row }: { review: PeriodReview; row: ReviewRow }) {
   </svg>
 }
 
-export function Change({ row, currency }: { row: ReviewRow; currency?: string }) {
+export function Change({ row, currency, summary = false }: { row: ReviewRow; currency?: string; summary?: boolean }) {
   if (!row.previous) return null
   const delta = sumAmounts([row.current.value, -row.previous.value])
   const text = formatReportAmount(delta, true)
-  const favorable = row.metric === 'expense' ? delta < 0 : delta > 0
-  return <span className={cn('tabular-nums', text === '0' ? 'text-muted-foreground' : favorable ? 'text-[color:var(--review-positive)]' : 'text-[color:var(--review-negative)]')}>
+  const positive = row.metric === 'expense' ? !summary && delta < 0 : delta > 0
+  return <span className={cn('tabular-nums', text === '0' ? 'text-muted-foreground' : positive ? 'text-[color:var(--review-positive)]' : 'text-[color:var(--review-negative)]')}>
     {text === '0' ? 'No change' : text + (currency ? ' ' + currency : '')}
   </span>
 }
@@ -50,8 +50,11 @@ export function SummaryCards({ review, currency, onOpen }: {
             <span className="block break-words text-lg font-semibold tracking-tight md:my-1 md:text-[clamp(1.1rem,8cqw,1.65rem)]">
               {hidden ? '••••••' : formatReportAmount(amount, true)} <span className="text-xs font-medium text-muted-foreground">{currency}</span>
             </span>
-            {!hidden && (row.previous || pending > 0) && <span className="block text-xs text-muted-foreground">
-              {row.previous ? <Change row={row} currency={currency} /> : 'Includes ' + pending + ' upcoming'}
+            {!hidden && (row.previous || pending > 0) && <span className="flex flex-wrap justify-end gap-x-1 text-xs text-muted-foreground md:justify-start">
+              {row.previous ? <>
+                <Change row={row} currency={currency} summary />
+                <span>vs last {review.period}</span>
+              </> : 'Includes ' + pending + ' upcoming'}
             </span>}
           </span>
         </span>
