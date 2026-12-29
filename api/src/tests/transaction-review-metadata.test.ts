@@ -41,7 +41,6 @@ describe('transaction review metadata', () => {
       description: 'Market',
       date: '2026-08-03',
       linked_transaction_id: null,
-      exclude_from_estimate: 0,
       status: 'pending',
       pending_kind: 'mcp_review',
       review_source: 'chatgpt_mcp',
@@ -65,7 +64,6 @@ describe('transaction review metadata', () => {
       account_id: 'account-1',
       amount: 250,
       date: '2026-08-03',
-      exclude_from_estimate: 0,
       status: 'pending',
       review_flags: '{"not":"an-array"}',
     }])
@@ -95,7 +93,7 @@ describe('transaction review metadata', () => {
       review_flags: ['possible_duplicate'],
     })
 
-    expect(calls[0].values.slice(8, 13)).toEqual([
+    expect(calls[0].values.slice(7, 12)).toEqual([
       'pending',
       'mcp_review',
       'chatgpt_mcp',

@@ -9,8 +9,8 @@ it('exports every durable table and transaction state with stored links and fina
   await f.db.batch([
     f.db.prepare(`INSERT INTO accounts (id, name, type, balance, currency, quote_currency, symbol, asset_type, is_locked, exclude_from_net_worth, exclude_from_cash_balance)
       VALUES ('stock', 'Test stock', 'investment', 0.125, 'SHARE', 'USD', 'TEST', 'stock', 1, 1, 1)`),
-    f.db.prepare(`INSERT INTO transactions (id, account_id, category_id, amount, description, date, status, pending_kind, review_source, review_batch_id, review_flags, linked_transaction_id, exclude_from_estimate, created_at, updated_at)
-      VALUES ('transfer-out', 'cash', NULL, -20, 'Test exchange', '2026-01-01', 'posted', 'upcoming', 'manual', NULL, '[]', 'transfer-in', 1, 1, 2)`),
+    f.db.prepare(`INSERT INTO transactions (id, account_id, category_id, amount, description, date, status, pending_kind, review_source, review_batch_id, review_flags, linked_transaction_id, created_at, updated_at)
+      VALUES ('transfer-out', 'cash', NULL, -20, 'Test exchange', '2026-01-01', 'posted', 'upcoming', 'manual', NULL, '[]', 'transfer-in', 1, 2)`),
     f.db.prepare(`INSERT INTO transactions (id, account_id, amount, date, linked_transaction_id)
       VALUES ('transfer-in', 'savings', 20, '2026-01-01', 'transfer-out')`),
     f.db.prepare(`INSERT INTO transactions (id, account_id, category_id, amount, description, date, status)
@@ -39,9 +39,9 @@ it('exports every durable table and transaction state with stored links and fina
   expect(response.headers.get('cache-control')).toBe('no-store')
   const exported = await response.json() as DataExport
   expect(isDataExport(exported)).toBe(true)
-  expect(exported).toMatchObject({ exportVersion: 1, schemaVersion: '023-recurring-revert', manifest: { restoreSupported: false } })
+  expect(exported).toMatchObject({ exportVersion: 1, schemaVersion: '024-remove-spending-estimate', manifest: { restoreSupported: false } })
   expect(new Date(exported.exportedAt).toISOString()).toBe(exported.exportedAt)
-  expect(exported.migrations).toHaveLength(24)
+  expect(exported.migrations).toHaveLength(25)
   for (const table of EXPORT_TABLES) {
     const stored = (await f.db.prepare(`SELECT * FROM ${table} ORDER BY ${table === 'app_settings' ? 'key' : 'id'}`).all()).results
     expect(exported.data[table], table).toEqual(stored)

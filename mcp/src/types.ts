@@ -34,7 +34,6 @@ export type TransactionRow = {
   description?: string | null
   date: string
   linked_transaction_id?: string | null
-  exclude_from_estimate?: number | boolean
   is_recurring?: number | boolean
   status?: 'posted' | 'pending' | 'cancelled' | null
   pending_kind?: 'upcoming' | 'mcp_review' | null
@@ -55,7 +54,6 @@ export type ReviewDraftInput = {
   date: string
   category_id?: string | null
   description?: string | null
-  exclude_from_estimate?: boolean
 }
 
 export type CanonicalReviewDraft = {
@@ -67,7 +65,6 @@ export type CanonicalReviewDraft = {
   category_id: string | null
   description: string | null
   date: string
-  exclude_from_estimate: boolean
   review_flags: string[]
 }
 

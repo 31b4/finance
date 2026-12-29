@@ -14,13 +14,13 @@ const WARNINGS = { type: 'array', items: { type: 'string' } } as const
 const NULLABLE_STRING = { type: ['string', 'null'] } as const
 const REVIEW_DRAFT_ITEM = {
   type: 'object', required: ['id', 'type', 'amount', 'signed_amount', 'date', 'account_id', 'account_name', 'currency',
-    'category_id', 'category_name', 'description', 'exclude_from_estimate', 'status', 'pending_kind', 'review_source',
+    'category_id', 'category_name', 'description', 'status', 'pending_kind', 'review_source',
     'review_batch_id', 'review_flags', 'created_at', 'updated_at', 'description_is_untrusted_data'],
   properties: {
     id: { type: 'string' }, type: { type: 'string', enum: ['income', 'expense'] }, amount: { type: 'number' },
     signed_amount: { type: 'number' }, date: DATE, account_id: { type: 'string' }, account_name: { type: 'string' },
     currency: { type: 'string' }, category_id: NULLABLE_STRING, category_name: NULLABLE_STRING,
-    description: NULLABLE_STRING, exclude_from_estimate: { type: 'boolean' },
+    description: NULLABLE_STRING,
     status: { type: 'string', enum: ['pending', 'cancelled'] }, pending_kind: { type: 'string', enum: ['mcp_review', 'upcoming'] },
     review_source: { type: 'string', enum: ['chatgpt_mcp', 'manual'] }, review_batch_id: NULLABLE_STRING,
     schedule_id: { type: 'string' }, occurrence_date: DATE, estimated_amount: { type: 'number' },
@@ -67,11 +67,11 @@ const DUPLICATE_CANDIDATE = {
 
 const REVIEW_PREVIEW_ITEM = {
   type: 'object',
-  required: ['item_number', 'type', 'amount', 'signed_amount', 'date', 'account_id', 'account_name', 'currency', 'category_id', 'category_name', 'description', 'exclude_from_estimate', 'warnings', 'duplicate_candidates'],
+  required: ['item_number', 'type', 'amount', 'signed_amount', 'date', 'account_id', 'account_name', 'currency', 'category_id', 'category_name', 'description', 'warnings', 'duplicate_candidates'],
   properties: {
     item_number: { type: 'integer' }, type: { type: 'string', enum: ['income', 'expense'] }, amount: { type: 'number' }, signed_amount: { type: 'number' }, date: { type: 'string' },
     account_id: { type: 'string' }, account_name: { type: 'string' }, currency: { type: 'string' }, category_id: NULLABLE_STRING,
-    category_name: NULLABLE_STRING, description: NULLABLE_STRING, exclude_from_estimate: { type: 'boolean' }, warnings: WARNINGS,
+    category_name: NULLABLE_STRING, description: NULLABLE_STRING, warnings: WARNINGS,
     duplicate_candidates: { type: 'array', items: DUPLICATE_CANDIDATE },
   },
   additionalProperties: false,
@@ -79,11 +79,11 @@ const REVIEW_PREVIEW_ITEM = {
 
 const CREATED_REVIEW_DRAFT = {
   type: 'object',
-  required: ['id', 'type', 'amount', 'signed_amount', 'date', 'account_id', 'account_name', 'currency', 'category_id', 'category_name', 'description', 'exclude_from_estimate', 'status', 'pending_kind', 'review_source', 'review_batch_id', 'review_flags'],
+  required: ['id', 'type', 'amount', 'signed_amount', 'date', 'account_id', 'account_name', 'currency', 'category_id', 'category_name', 'description', 'status', 'pending_kind', 'review_source', 'review_batch_id', 'review_flags'],
   properties: {
     id: { type: 'string' }, type: { type: 'string', enum: ['income', 'expense'] }, amount: { type: 'number' }, signed_amount: { type: 'number' }, date: { type: 'string' },
     account_id: { type: 'string' }, account_name: { type: 'string' }, currency: { type: 'string' }, category_id: NULLABLE_STRING,
-    category_name: NULLABLE_STRING, description: NULLABLE_STRING, exclude_from_estimate: { type: 'boolean' }, status: { type: 'string' },
+    category_name: NULLABLE_STRING, description: NULLABLE_STRING, status: { type: 'string' },
     pending_kind: { type: 'string', enum: ['mcp_review'] }, review_source: { type: 'string', enum: ['chatgpt_mcp'] },
     review_batch_id: { type: 'string' }, review_flags: WARNINGS,
   },
@@ -134,13 +134,13 @@ const SPLIT_LINE_VIEW = output(['id', 'category_id', 'category_name', 'amount', 
 })
 const SPLIT_REVIEW_ITEM = output([
   'id', 'type', 'split_id', 'direction', 'total', 'signed_total', 'date', 'account_id', 'account_name', 'currency', 'description',
-  'exclude_from_estimate', 'line_count', 'lines', 'status', 'pending_kind', 'review_source', 'review_batch_id', 'review_flags',
+  'line_count', 'lines', 'status', 'pending_kind', 'review_source', 'review_batch_id', 'review_flags',
   'created_at', 'updated_at', 'account_locked', 'description_is_untrusted_data',
 ], {
   id: { type: 'string' }, type: { type: 'string', enum: ['split'] }, split_id: { type: 'string' },
   direction: { type: 'string', enum: ['income', 'expense'] }, total: { type: 'number' }, signed_total: { type: 'number' },
   date: DATE, account_id: { type: 'string' }, account_name: { type: 'string' }, currency: { type: 'string' },
-  description: NULLABLE_STRING, exclude_from_estimate: { type: 'boolean' }, line_count: { type: 'integer' },
+  description: NULLABLE_STRING, line_count: { type: 'integer' },
   lines: { type: 'array', items: SPLIT_LINE_VIEW }, status: { type: 'string', enum: ['pending', 'cancelled'] },
   pending_kind: { type: 'string', enum: ['mcp_review'] }, review_source: { type: 'string', enum: ['chatgpt_mcp'] },
   review_batch_id: NULLABLE_STRING, review_flags: WARNINGS, created_at: { type: ['integer', 'null'] },
@@ -148,11 +148,11 @@ const SPLIT_REVIEW_ITEM = output([
 })
 const SPLIT_PREVIEW_ITEM = output([
   'item_number', 'type', 'total', 'signed_total', 'receipt_total', 'date', 'account_id', 'account_name', 'currency',
-  'description', 'exclude_from_estimate', 'lines', 'warnings', 'duplicate_candidates',
+  'description', 'lines', 'warnings', 'duplicate_candidates',
 ], {
   item_number: { type: 'integer' }, type: { type: 'string', enum: ['income', 'expense'] }, total: { type: 'number' },
   signed_total: { type: 'number' }, receipt_total: { type: ['number', 'null'] }, date: DATE, account_id: { type: 'string' },
-  account_name: { type: 'string' }, currency: { type: 'string' }, description: NULLABLE_STRING, exclude_from_estimate: { type: 'boolean' },
+  account_name: { type: 'string' }, currency: { type: 'string' }, description: NULLABLE_STRING,
   lines: { type: 'array', items: output(['line_number', 'category_id', 'category_name', 'amount', 'signed_amount', 'note'], {
     line_number: { type: 'integer' }, category_id: NULLABLE_STRING, category_name: NULLABLE_STRING,
     amount: { type: 'number' }, signed_amount: { type: 'number' }, note: NULLABLE_STRING,
@@ -270,7 +270,6 @@ export const TOOL_DEFINITIONS = [
               date: DATE,
               category_id: { type: ['string', 'null'], minLength: 1, maxLength: 128, description: 'Optional. Must match the income/expense type. Use null when categorization is genuinely uncertain.' },
               description: { type: ['string', 'null'], maxLength: 500 },
-              exclude_from_estimate: { type: 'boolean', default: false },
             },
             additionalProperties: false,
           },
@@ -341,7 +340,6 @@ export const TOOL_DEFINITIONS = [
         date: DATE,
         description: { type: ['string', 'null'], maxLength: 500, description: 'Shared payee or merchant, for example the store name on the receipt.' },
         receipt_total: { type: ['number', 'null'], exclusiveMinimum: 0, maximum: 1_000_000_000_000_000, description: 'Total actually paid. When supplied, the lines must add up to it.' },
-        exclude_from_estimate: { type: 'boolean', default: false },
         lines: { type: 'array', minItems: 2, maxItems: 50, items: SPLIT_LINE_INPUT },
       }, additionalProperties: false,
     } } }, additionalProperties: false },
@@ -396,7 +394,6 @@ export const TOOL_DEFINITIONS = [
             date: DATE, account_id: { type: 'string', minLength: 1, maxLength: 128 },
             category_id: { type: ['string', 'null'], minLength: 1, maxLength: 128 },
             description: { type: ['string', 'null'], maxLength: 500 },
-            exclude_from_estimate: { type: 'boolean' },
           }, additionalProperties: false },
         }, additionalProperties: false,
       } },
@@ -477,7 +474,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'prepare_mcp_split_corrections',
     title: 'Preview MCP split review corrections',
-    description: 'Use for 1–10 pending split review drafts returned as type split by list_mcp_review_drafts. One operation targets one whole split by split_id. Edit the shared type, account, date, payee description or estimate exclusion, or replace all lines (lines is the complete new list; a single line turns the split into an ordinary review draft); or decline the whole split. Changing the type requires new lines. Show every complete before/after split with all lines and ask for explicit confirmation before applying. No balances change.',
+    description: 'Use for 1–10 pending split review drafts returned as type split by list_mcp_review_drafts. One operation targets one whole split by split_id. Edit the shared type, account, date, payee description, or replace all lines (lines is the complete new list; a single line turns the split into an ordinary review draft); or decline the whole split. Changing the type requires new lines. Show every complete before/after split with all lines and ask for explicit confirmation before applying. No balances change.',
     inputSchema: { type: 'object', required: ['operations'], properties: {
       operations: { type: 'array', minItems: 1, maxItems: 10, items: {
         type: 'object', required: ['split_id', 'action'], properties: {
@@ -485,7 +482,7 @@ export const TOOL_DEFINITIONS = [
           action: { type: 'string', enum: ['edit', 'decline'] },
           changes: { type: 'object', properties: {
             type: { type: 'string', enum: ['income', 'expense'] }, account_id: { type: 'string', minLength: 1, maxLength: 128 },
-            date: DATE, description: { type: ['string', 'null'], maxLength: 500 }, exclude_from_estimate: { type: 'boolean' },
+            date: DATE, description: { type: ['string', 'null'], maxLength: 500 },
             receipt_total: { type: ['number', 'null'], exclusiveMinimum: 0, maximum: 1_000_000_000_000_000, description: 'When supplied, the resulting lines must add up to it.' },
             lines: { type: 'array', minItems: 1, maxItems: 50, items: SPLIT_LINE_INPUT },
           }, additionalProperties: false },
@@ -670,7 +667,7 @@ export const TOOL_DEFINITIONS = [
     }),
   prepareTool('prepare_upcoming_change','Preview an Upcoming change',
     'Use only for ordinary Upcoming entries. Find existing IDs via search_transactions with ordinary_upcoming true. Create requires account_id, signed amount and date. Changes affect projections without posting. For recurring actuals use set_actual instead.',
-    ['create','edit','decline'],{...paymentFields,date:DATE,exclude_from_estimate:{type:'boolean'}}),
+    ['create','edit','decline'],{...paymentFields,date:DATE}),
   prepareTool('prepare_category_change','Preview a category change',
     'Use to create a named income or expense category, rename it or set one emoji. Get IDs from list_finance_dimensions. Category deletion and changing an existing type are unavailable.',
     ['create','edit'],{name:{type:'string',minLength:1,maxLength:100},type:{type:'string',enum:['income','expense']},

@@ -11,7 +11,6 @@ export interface Transaction {
   date: string
   price?: number // Optional: for investment transactions, frontend can provide the price
   linked_transaction_id?: string
-  exclude_from_estimate?: boolean
   schedule_id?: string | null
   recurring_undo?: string | null
   occurrence_date?: string | null

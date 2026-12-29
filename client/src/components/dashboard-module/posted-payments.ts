@@ -13,7 +13,6 @@ export type Transaction = TradeFacts & {
   description?: string | null
   date: string
   linked_transaction_id?: string
-  exclude_from_estimate?: boolean
   status?: 'posted' | 'pending' | 'cancelled'
   can_revert_actual?: boolean
   revert_preview?: RecurringActual

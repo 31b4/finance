@@ -21,17 +21,17 @@ type DraftView = {
   id: string; type: 'income' | 'expense'; amount: number; signed_amount: number
   date: string; account_id: string; account_name: string; currency: string
   category_id: string | null; category_name: string | null; description: string | null
-  exclude_from_estimate: boolean; status: string; pending_kind: string
+  status: string; pending_kind: string
   review_source: string; review_batch_id: string | null; review_flags: string[]
   created_at: number | null; updated_at: number | null; description_is_untrusted_data: true
 }
 type Operation = { draft_id: string; action: 'edit' | 'decline' | 'set_actual'; changes?: Partial<{
   type: 'income' | 'expense'; amount: number; date: string; account_id: string
-  category_id: string | null; description: string | null; exclude_from_estimate: boolean
+  category_id: string | null; description: string | null
 }> }
 type StoredItem = { action: 'edit' | 'decline' | 'set_actual'; before: DraftView; after: DraftView; snapshot: {
   amount: number; account_id: string; category_id: string | null; description: string | null
-  date: string; exclude_from_estimate: number; review_flags: string; created_at: number | null
+  date: string; review_flags: string; created_at: number | null
   updated_at: number | null; review_batch_id: string | null
 } }
 type StoredProposal = { id: string; proposal_hash: string; items_json: string; created_at: number; expires_at: number; consumed_at: number | null }
@@ -65,7 +65,7 @@ function view(row: DraftRow): DraftView {
     id: row.id, type: row.amount > 0 ? 'income' : 'expense', amount: Math.abs(row.amount), signed_amount: row.amount,
     date: row.date, account_id: row.account_id, account_name: row.account_name, currency: row.account_currency,
     category_id: row.category_id ?? null, category_name: row.category_name ?? null,
-    description: row.description ?? null, exclude_from_estimate: row.exclude_from_estimate === 1 || row.exclude_from_estimate === true,
+    description: row.description ?? null,
     status: row.status || 'pending', pending_kind: row.pending_kind || 'mcp_review', review_source: row.review_source || 'chatgpt_mcp',
     review_batch_id: row.review_batch_id ?? null, review_flags: flags(row.review_flags),
     created_at: row.created_at ?? null, updated_at: row.updated_at ?? null, description_is_untrusted_data: true,
@@ -76,7 +76,6 @@ function snapshot(row: DraftRow): StoredItem['snapshot'] {
   return {
     amount: row.amount, account_id: row.account_id, category_id: row.category_id ?? null,
     description: row.description ?? null, date: row.date,
-    exclude_from_estimate: row.exclude_from_estimate === 1 || row.exclude_from_estimate === true ? 1 : 0,
     review_flags: row.review_flags ?? '[]', created_at: row.created_at ?? null,
     updated_at: row.updated_at ?? null, review_batch_id: row.review_batch_id ?? null,
   }
@@ -207,8 +206,7 @@ export class ReviewCorrectionService {
         const { account, category } = await this.dimensions(accountId, categoryId, type)
         after = { ...before, type, amount, signed_amount: type === 'income' ? amount : -amount,
           account_id: accountId, account_name: account.name, currency: account.currency,
-          category_id: categoryId, category_name: category?.name || null, description, date,
-          exclude_from_estimate: changes.exclude_from_estimate ?? before.exclude_from_estimate }
+          category_id: categoryId, category_name: category?.name || null, description, date }
       } else if (operation.action === 'decline') {
         if (operation.changes !== undefined) throw new Error(`operations[${index}].changes is not allowed for decline`)
         after = { ...before, status: 'cancelled' }
@@ -294,7 +292,7 @@ export class ReviewCorrectionService {
         ? `${RECURRING} AND t.schedule_id = ? AND t.occurrence_date = ? AND t.estimated_amount = ? AND t.review_source = ? AND t.recurring_undo IS ?`
         : ACTIVE
       const guard = `${target} AND t.id = ? AND t.amount = ? AND t.account_id = ? AND t.category_id IS ?
-        AND t.description IS ? AND t.date = ? AND COALESCE(t.exclude_from_estimate, 0) = ?
+        AND t.description IS ? AND t.date = ?
         AND t.review_flags = ? AND t.created_at IS ? AND t.updated_at IS ? AND t.review_batch_id IS ?
         AND a.name = ? AND a.currency = ? AND c.name IS ? AND COALESCE(a.is_locked, 0) = 0 AND a.type != 'investment'
         AND EXISTS (SELECT 1 FROM accounts na WHERE na.id = ? AND na.name = ? AND na.currency = ?
@@ -303,7 +301,7 @@ export class ReviewCorrectionService {
       const guardValues = [
         ...(recurring ? [today(), item.before.schedule_id!, item.before.occurrence_date!, item.before.estimated_amount!, item.before.review_source, recurringRows.get(after.id)?.recurring_undo ?? null] : []),
         item.before.id, s.amount, s.account_id, s.category_id, s.description, s.date,
-        s.exclude_from_estimate, s.review_flags, s.created_at, s.updated_at, s.review_batch_id,
+        s.review_flags, s.created_at, s.updated_at, s.review_batch_id,
         item.before.account_name, item.before.currency, item.before.category_name, after.account_id, after.account_name, after.currency,
         after.category_id, after.category_id, after.category_name, after.type]
       // audit_log.entity_id is NOT NULL: a failed conditional lookup aborts the whole D1 batch.
@@ -321,9 +319,9 @@ export class ReviewCorrectionService {
           recurring_undo = ?, updated_at = ? WHERE id = ?`).bind(after.signed_amount, after.date, prior, updatedAt, after.id))
       } else if (item.action === 'edit') {
         statements.push(this.env.DB.prepare(`UPDATE transactions SET account_id = ?, category_id = ?, amount = ?, description = ?,
-          date = ?, exclude_from_estimate = ?, updated_at = ? WHERE id = ?`)
+          date = ?, updated_at = ? WHERE id = ?`)
           .bind(after.account_id, after.category_id, after.signed_amount, after.description, after.date,
-            after.exclude_from_estimate ? 1 : 0, updatedAt, after.id))
+            updatedAt, after.id))
       } else {
         statements.push(this.env.DB.prepare("UPDATE transactions SET status = 'cancelled', cancelled_at = ?, updated_at = ? WHERE id = ?")
           .bind(now, updatedAt, after.id))

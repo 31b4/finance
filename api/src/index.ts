@@ -99,7 +99,7 @@ function createDependencies(db: D1Database) {
   const transactionSplitService = new TransactionSplitService(transactionSplitRepo, accountRepo)
   const investmentTransactionService = new InvestmentTransactionService(investmentTransactionRepo, accountRepo)
   const transferService = new TransferService(accountRepo, transactionRepo, investmentTransactionRepo)
-  const dashboardService = new DashboardService(accountRepo, transactionRepo, recurringScheduleRepo, categoryRepo)
+  const dashboardService = new DashboardService(accountRepo)
   const marketDataService = new MarketDataService(db)
   const recurringScheduleService = new RecurringScheduleService(recurringScheduleRepo, transactionRepo, accountRepo)
   const settingsService = new SettingsService(settingsRepo)
@@ -277,7 +277,6 @@ app.post('/transfers', validateBody(CreateTransferSchema), (c) => getControllers
 
 // Dashboard
 app.get('/dashboard/net-worth', (c) => getControllers(c).dashboardController.getNetWorth(c))
-app.get('/dashboard/spending-estimate', (c) => getControllers(c).dashboardController.getSpendingEstimate(c))
 
 // AI Financial Forecast (read-only; MCP is the only publisher)
 app.get('/financial-outlook/latest', (c) => getControllers(c).financialOutlookController.getLatest(c))

@@ -61,11 +61,11 @@ function reviewDb() {
           if (batches.has(id)) throw new Error('UNIQUE constraint failed: mcp_draft_batches.id')
           batches.set(id, { id, proposal_hash: proposalHash, created_at: createdAt })
         } else if (sql.startsWith('INSERT INTO transactions')) {
-          const [id, accountId, categoryId, amount, description, date, excluded, createdAt, updatedAt, batchId, flags] = bindings as [string, string, string | null, number, string | null, string, number, number, number, string, string]
+          const [id, accountId, categoryId, amount, description, date, createdAt, updatedAt, batchId, flags] = bindings as [string, string, string | null, number, string | null, string, number, number, string, string]
           if (transactions.some(row => row.id === id)) throw new Error('UNIQUE constraint failed: transactions.id')
           transactions.push({
             id, account_id: accountId, category_id: categoryId, amount, description, date,
-            linked_transaction_id: null, exclude_from_estimate: excluded, status: 'pending', pending_kind: 'mcp_review',
+            linked_transaction_id: null, status: 'pending', pending_kind: 'mcp_review',
             review_source: 'chatgpt_mcp', review_batch_id: batchId, review_flags: flags, created_at: createdAt, updated_at: updatedAt,
           })
         } else if (sql.startsWith('INSERT INTO audit_log')) {

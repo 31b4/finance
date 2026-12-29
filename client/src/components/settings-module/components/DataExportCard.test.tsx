@@ -13,7 +13,7 @@ function fixture(): DataExport {
   data.accounts = [{ id: 'cash', name: 'Test cash', currency: 'HUF' }, { id: 'savings', name: 'Test savings', currency: 'EUR' }]
   data.categories = [{ id: 'food', name: 'Test food' }]
   data.transactions = [
-    { id: 'posted', account_id: 'cash', category_id: 'food', amount: -10, date: '2026-01-01', status: 'posted', description: 'Test, "quoted"\rdescription', exclude_from_estimate: 1 },
+    { id: 'posted', account_id: 'cash', category_id: 'food', amount: -10, date: '2026-01-01', status: 'posted', description: 'Test, "quoted"\rdescription' },
     { id: 'out', account_id: 'cash', amount: -4000, date: '2026-01-01', status: 'posted', linked_transaction_id: 'in' },
     { id: 'in', account_id: 'savings', amount: 10, date: '2026-01-01', status: 'posted', linked_transaction_id: 'out' },
     { id: 'pending', status: 'pending', pending_kind: 'upcoming' },
@@ -61,8 +61,9 @@ it('keeps all database rows and allowlisted browser preferences while excluding 
 it('limits CSV to posted cash ledger rows, preserving transfer links, native currencies and escaping', async () => {
   const csv = await createCSVExport()
   expect(csv).toContain('Linked Transaction ID')
-  expect(csv).toContain('2026-01-01,out,cash,Test cash,HUF,,,Transfer,-4000,,in,No')
-  expect(csv).toContain('2026-01-01,in,savings,Test savings,EUR,,,Transfer,10,,out,No')
+  expect(csv).not.toContain('Exclude from estimate')
+  expect(csv).toContain('2026-01-01,out,cash,Test cash,HUF,,,Transfer,-4000,,in')
+  expect(csv).toContain('2026-01-01,in,savings,Test savings,EUR,,,Transfer,10,,out')
   expect(csv).toContain('"Test, ""quoted""\rdescription"')
   for (const id of ['pending', 'review', 'cancelled', 'buy']) expect(csv).not.toContain(id)
 })

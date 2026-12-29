@@ -77,7 +77,7 @@ export class InvestmentTradeRepository {
       const values = tradeColumns.map(k => t[k] ?? null)
       if (op.before) {
         statements.push(this.db.prepare(`UPDATE investment_transactions SET ${tradeColumns.map(k => `${k} = ?`).join(',')} WHERE id = ? AND ${guard}`).bind(...values, t.id, token))
-        statements.push(this.db.prepare(`UPDATE transactions SET account_id = ?, amount = ?, description = ?, date = ?, updated_at = ?, category_id = NULL, exclude_from_estimate = 0 WHERE id = ? AND ${guard}`)
+        statements.push(this.db.prepare(`UPDATE transactions SET account_id = ?, amount = ?, description = ?, date = ?, updated_at = ?, category_id = NULL WHERE id = ? AND ${guard}`)
           .bind(c.account_id, c.amount, c.description ?? null, c.date, op.now, c.id, token))
       } else {
         statements.push(this.db.prepare(`UPDATE investment_trade_sequence SET last_order = last_order + 1 WHERE id = 1 AND ${guard}`).bind(token))

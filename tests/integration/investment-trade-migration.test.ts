@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
-import { migrate, useFinanceWorkers } from './harness'
+import { migrate, retainedColumns, useFinanceWorkers } from './harness'
 import { EXPORT_TABLES } from '../../shared/data-export'
 const f = useFinanceWorkers({migrateBeforeEach:false})
-it('upgrades 018 preserving every existing column/row ID, revision and trade order including locked/archived history', async () => {
+it('upgrades 018 preserving every retained column/row ID, revision and trade order including locked/archived history', async () => {
   await migrate(f.db,18)
   await f.seed()
   await f.db.batch([
@@ -17,7 +17,7 @@ it('upgrades 018 preserving every existing column/row ID, revision and trade ord
   ])
   const snapshots = []
   for (const table of EXPORT_TABLES.filter(t => !['investment_trade_sequence','investment_valuations'].includes(t))) {
-    const columns=(await f.db.prepare(`PRAGMA table_info(${table})`).all<{name:string}>()).results.map(c => c.name)
+    const columns = await retainedColumns(f.db, table)
     snapshots.push({table,columns,rows:(await f.db.prepare(`SELECT rowid,${columns.join(',')} FROM ${table} ORDER BY rowid`).all()).results})
   }
   await migrate(f.db)

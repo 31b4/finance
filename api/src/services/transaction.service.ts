@@ -95,7 +95,6 @@ export class TransactionService {
       description: dto.description,
       date: dto.date,
       linked_transaction_id: dto.linked_transaction_id,
-      exclude_from_estimate: dto.exclude_from_estimate,
       status,
       pending_kind: 'upcoming',
       review_source: 'manual',
@@ -184,7 +183,6 @@ export class TransactionService {
       amount: newAmount,
       description: dto.description !== undefined ? dto.description : oldTx.description,
       date: dto.date || oldTx.date,
-      exclude_from_estimate: dto.exclude_from_estimate !== undefined ? dto.exclude_from_estimate : oldTx.exclude_from_estimate,
       status: newStatus,
       confirmed_at: newStatus === 'posted' ? (oldTx.confirmed_at ?? now) : null,
       cancelled_at: null, updated_at: now,
@@ -205,7 +203,7 @@ export class TransactionService {
       || tx.amount * pair.amount >= 0 || tx.date !== pair.date) {
       throw new Error('Transfer review pair is invalid')
     }
-    if (dto.category_id !== undefined || dto.price !== undefined || dto.exclude_from_estimate !== undefined) {
+    if (dto.category_id !== undefined || dto.price !== undefined) {
       throw new Error('Transfer review can only change accounts, amounts, date, and note')
     }
 
@@ -310,11 +308,11 @@ export class TransactionService {
     }
     const nextOutgoing: Transaction = {
       ...outgoing, account_id: fromAccountId, category_id: null, amount: -amountFrom,
-      description: outgoingDescription, date, exclude_from_estimate: false, updated_at: now,
+      description: outgoingDescription, date, updated_at: now,
     }
     const nextIncoming: Transaction = {
       ...incoming, account_id: toAccountId, category_id: null, amount: amountTo,
-      description: incomingDescription, date, exclude_from_estimate: false, updated_at: now,
+      description: incomingDescription, date, updated_at: now,
     }
     await this.transactionRepo.cashLedger.commit({ before: [outgoing, incoming], after: [nextOutgoing, nextIncoming], accounts: [...accounts.values()], now })
     return { ...(await this.transactionRepo.findById(requestedId))!, auditRecorded: true }

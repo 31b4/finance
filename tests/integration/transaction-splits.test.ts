@@ -112,8 +112,8 @@ describe('transaction splits against real D1', () => {
       .toEqual({ name: 'Updated cash', balance: 989.996, exclude_from_cash_balance: 1 })
     const splits = (await f.db.prepare('SELECT id, description FROM transaction_splits').all()).results
     expect(splits).toEqual([{ id: expect.any(String), description: 'Shared payee' }])
-    const shared = { split_id: splits[0].id, account_id: 'cash', date: '2026-01-15', status: 'posted', exclude_from_estimate: 1 }
-    expect((await f.db.prepare('SELECT split_id, account_id, date, status, exclude_from_estimate, category_id, amount, description FROM transactions ORDER BY rowid').all()).results)
+    const shared = { split_id: splits[0].id, account_id: 'cash', date: '2026-01-15', status: 'posted' }
+    expect((await f.db.prepare('SELECT split_id, account_id, date, status, category_id, amount, description FROM transactions ORDER BY rowid').all()).results)
       .toEqual([{ ...shared, category_id: 'food', amount: -6, description: 'Bread' }, { ...shared, category_id: null, amount: -4.004, description: null }])
     expect((await f.db.prepare('SELECT entity, action FROM audit_log ORDER BY entity').all()).results).toEqual([
       { entity: 'account', action: 'UPDATE' }, { entity: 'transaction', action: 'CREATE' },
@@ -167,11 +167,11 @@ describe('transaction splits against real D1', () => {
   it('retains the single-line adjustment exclusion without creating a split', async () => {
     const response = await f.request('/accounts/cash', 'PUT', {
       balance: 999.999, expected_balance: 1000, adjustWithTransaction: true,
-      splitTransactions: [{ id: crypto.randomUUID(), date: '2026-01-15', description: 'Single', amount: -0.001, category_id: 'food', exclude_from_estimate: true }],
+      splitTransactions: [{ id: crypto.randomUUID(), date: '2026-01-15', description: 'Single', amount: -0.001, category_id: 'food' }],
     })
     expect(response.status).toBe(200)
-    expect(await f.db.prepare('SELECT split_id, amount, exclude_from_estimate FROM transactions').first())
-      .toEqual({ split_id: null, amount: -0.001, exclude_from_estimate: 1 })
+    expect(await f.db.prepare('SELECT split_id, amount FROM transactions').first())
+      .toEqual({ split_id: null, amount: -0.001 })
   })
 
   it('replaces lines and shared fields, moves the balance between accounts, and keeps the split row', async () => {

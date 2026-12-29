@@ -18,7 +18,6 @@ export type AdjustmentLine = { category_id: string | null; amount: number; note:
 export interface AdjustmentSave {
   date: string
   description: string | null
-  excludeFromEstimate: boolean
   /** Signed lines whose sum is the balance difference. */
   lines: AdjustmentLine[]
 }
@@ -49,7 +48,6 @@ export function AdjustmentComposer({ isOpen, accountName, currency, oldBalance, 
   const [category, setCategory] = useState('')
   const [date, setDate] = useState(today)
   const [description, setDescription] = useState('')
-  const [exclude, setExclude] = useState(false)
   const [lines, setLines] = useState<SplitLineDraft[] | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -60,7 +58,6 @@ export function AdjustmentComposer({ isOpen, accountName, currency, oldBalance, 
     setCategory('')
     setDate(today)
     setDescription('')
-    setExclude(false)
     setLines(null)
     setError('')
   }, [isOpen, today, oldBalance, newBalance])
@@ -86,7 +83,6 @@ export function AdjustmentComposer({ isOpen, accountName, currency, oldBalance, 
       await onSave({
         date,
         description: description.trim() || null,
-        excludeFromEstimate: type === 'expense' && exclude,
         lines: lines && resolution
           ? toSplitPayloadLines(lines, resolution, type)
           : [{ category_id: category || null, amount: difference, note: null }],
@@ -148,12 +144,6 @@ export function AdjustmentComposer({ isOpen, accountName, currency, oldBalance, 
           </Button>
         )}
 
-        {type === 'expense' && (
-          <label className="flex cursor-pointer items-center gap-2">
-            <input type="checkbox" checked={exclude} onChange={event => setExclude(event.target.checked)} className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary" />
-            <span className="text-sm text-muted-foreground">Exclude from estimate calculation (one-time expense)</span>
-          </label>
-        )}
         {difference === null && <p role="alert" className="text-sm text-destructive">This balance change cannot be recorded exactly. Check the balance and try again.</p>}
         {future && <p className="text-xs text-destructive">A balance adjustment cannot be dated in the future.</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

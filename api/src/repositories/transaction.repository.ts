@@ -8,8 +8,7 @@ import {
   TransactionStatus,
 } from '../models/Transaction'
 
-export type RawTransactionRow = Omit<Transaction, 'exclude_from_estimate' | 'pending_kind' | 'review_source' | 'review_flags'> & {
-  exclude_from_estimate: number
+export type RawTransactionRow = Omit<Transaction, 'pending_kind' | 'review_source' | 'review_flags'> & {
   status?: TransactionStatus | null
   pending_kind?: TransactionPendingKind | null
   review_source?: TransactionReviewSource | null
@@ -42,7 +41,6 @@ export class TransactionRepository {
   static mapRow(raw: RawTransactionRow): Transaction {
     return {
       ...raw,
-      exclude_from_estimate: raw.exclude_from_estimate === 1,
       status: raw.status || 'posted',
       pending_kind: raw.pending_kind || 'upcoming',
       review_source: raw.review_source || 'manual',
@@ -62,7 +60,7 @@ export class TransactionRepository {
 
   async create(transaction: Transaction): Promise<void> {
     await this.db.prepare(
-      'INSERT INTO transactions (id, account_id, category_id, amount, description, date, linked_transaction_id, exclude_from_estimate, status, pending_kind, review_source, review_batch_id, review_flags, confirmed_at, cancelled_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO transactions (id, account_id, category_id, amount, description, date, linked_transaction_id, status, pending_kind, review_source, review_batch_id, review_flags, confirmed_at, cancelled_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(
       transaction.id,
       transaction.account_id,
@@ -71,7 +69,6 @@ export class TransactionRepository {
       transaction.description || null,
       transaction.date,
       transaction.linked_transaction_id || null,
-      transaction.exclude_from_estimate ? 1 : 0,
       transaction.status || 'posted',
       transaction.pending_kind || 'upcoming',
       transaction.review_source || 'manual',
@@ -107,10 +104,6 @@ export class TransactionRepository {
     if (updates.date !== undefined) {
       fields.push('date = ?')
       values.push(updates.date)
-    }
-    if (updates.exclude_from_estimate !== undefined) {
-      fields.push('exclude_from_estimate = ?')
-      values.push(updates.exclude_from_estimate ? 1 : 0)
     }
     if (updates.status !== undefined) {
       fields.push('status = ?')

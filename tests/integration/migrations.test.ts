@@ -124,6 +124,10 @@ it('upgrades populated legacy data, retires budgets, and preserves immutable for
   expect(await f.db.prepare('PRAGMA foreign_key_check').all()).toMatchObject({ results: [] })
 })
 
+function withoutEstimateFlag({ exclude_from_estimate, ...row }: Record<string, unknown>) {
+  return row
+}
+
 it('upgrades the preceding schema without changing existing MCP review drafts', async () => {
   await migrate(f.db, 12)
   await f.seed()
@@ -133,7 +137,7 @@ it('upgrades the preceding schema without changing existing MCP review drafts', 
       'pending', 'mcp_review', 'chatgpt_mcp', '[]', 1, 1)`).run()
   const before = await f.db.prepare('SELECT * FROM transactions WHERE id = ?').bind('existing-review').first()
   await migrate(f.db)
-  expect(await f.db.prepare('SELECT * FROM transactions WHERE id = ?').bind('existing-review').first()).toEqual({ ...before, split_id: null, schedule_id: null, occurrence_date: null, estimated_amount: null, recurring_undo: null })
+  expect(await f.db.prepare('SELECT * FROM transactions WHERE id = ?').bind('existing-review').first()).toEqual({ ...withoutEstimateFlag(before!), split_id: null, schedule_id: null, occurrence_date: null, estimated_amount: null, recurring_undo: null })
   const revision = await f.db.prepare('SELECT revision FROM financial_data_revision WHERE id = 1').first('revision')
   await f.db.prepare("UPDATE transactions SET description = 'Corrected review' WHERE id = 'existing-review'").run()
   expect(await f.db.prepare('SELECT revision FROM financial_data_revision WHERE id = 1').first('revision')).toBe(revision)
@@ -152,7 +156,7 @@ it('upgrades schema 013 with a linked transfer review intact', async () => {
   ])
   const before = (await f.db.prepare("SELECT * FROM transactions ORDER BY id").all()).results
   await migrate(f.db)
-  expect((await f.db.prepare("SELECT * FROM transactions ORDER BY id").all()).results).toEqual(before.map(row => ({ ...row, split_id: null, schedule_id: null, occurrence_date: null, estimated_amount: null, recurring_undo: null })))
+  expect((await f.db.prepare("SELECT * FROM transactions ORDER BY id").all()).results).toEqual(before.map(row => ({ ...withoutEstimateFlag(row), split_id: null, schedule_id: null, occurrence_date: null, estimated_amount: null, recurring_undo: null })))
   expect((await f.db.prepare("SELECT name FROM sqlite_master WHERE name IN ('mcp_transfer_correction_proposals', 'mcp_transfer_correction_runs') ORDER BY name").all()).results)
     .toEqual([{ name: 'mcp_transfer_correction_proposals' }, { name: 'mcp_transfer_correction_runs' }])
   expect(await f.db.prepare('PRAGMA foreign_key_check').all()).toMatchObject({ results: [] })
@@ -170,4 +174,26 @@ it('upgrades schema 016 to splits without touching ledger rows, and splits survi
   await f.db.prepare("INSERT INTO transactions (id, account_id, amount, date, status, split_id) VALUES ('line', 'savings', -5, '2026-01-01', 'posted', 'split')").run()
   await f.db.prepare("DELETE FROM transactions WHERE account_id = 'savings'").run()
   expect(await f.db.prepare('SELECT COUNT(*) AS n FROM transaction_splits').first('n')).toBe(0)
+})
+
+it('drops only the retired estimate flag from existing split lines and review drafts', async () => {
+  await migrate(f.db, 23)
+  await f.seed()
+  await f.db.prepare("INSERT INTO transaction_splits (id, description, created_at) VALUES ('split', 'Shop', 1)").run()
+  await f.db.prepare(`INSERT INTO transactions
+    (id, account_id, date, amount, split_id, status, pending_kind, review_source, exclude_from_estimate)
+    VALUES ('a', 'cash', '2026-01-01', -10, 'split', 'posted', 'upcoming', 'manual', 1),
+           ('b', 'cash', '2026-01-01', -20, 'split', 'posted', 'upcoming', 'manual', 1),
+           ('draft', 'cash', '2026-01-02', -30, NULL, 'pending', 'mcp_review', 'chatgpt_mcp', 1)`).run()
+  const rows = async () => (await f.db.prepare('SELECT rowid, * FROM transactions ORDER BY id').all()).results
+  const before = await rows()
+  const balances = async () => (await f.db.prepare('SELECT id, balance FROM accounts ORDER BY id').all()).results
+  const original = await balances()
+  await migrate(f.db, 24)
+  expect(await rows()).toEqual(before.map(withoutEstimateFlag))
+  expect(await balances()).toEqual(original)
+  expect(await f.db.prepare('PRAGMA foreign_key_check').all()).toMatchObject({ results: [] })
+  expect((await f.request('/dashboard/spending-estimate')).status).toBe(404)
+  const posted = await f.request('/transactions/draft/confirm', 'POST')
+  expect(posted.status, await posted.clone().text()).toBe(200)
 })

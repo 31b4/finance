@@ -12,9 +12,9 @@ describe('bounded cash and investment history', () => {
     await f.db.batch([
       f.db.prepare("INSERT INTO accounts (id, name, type, balance, currency, updated_at, archived_at) VALUES ('investment', 'Old investment', 'investment', 0, 'USD', 1, NULL)"),
       f.db.prepare(`WITH RECURSIVE rows(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM rows WHERE n < 505)
-        INSERT INTO transactions (id, account_id, amount, date, status, exclude_from_estimate, review_flags)
+        INSERT INTO transactions (id, account_id, amount, date, status, review_flags)
         SELECT printf('tx-%04d', n), 'cash', -n, CASE WHEN n <= 500 THEN '2026-01-15' ELSE '2025-12-31' END,
-          'posted', n % 2, '["synthetic"]' FROM rows`),
+          'posted', '["synthetic"]' FROM rows`),
       f.db.prepare("INSERT INTO transactions (id, account_id, amount, date, status, linked_transaction_id) VALUES ('debit', 'cash', -10, '2026-01-15', 'posted', 'credit'), ('credit', 'savings', 10, '2026-01-15', 'posted', 'debit')"),
       f.db.prepare("INSERT INTO transactions (id, account_id, amount, date, status, pending_kind, review_source) VALUES ('review', 'cash', -999, '2026-01-15', 'pending', 'mcp_review', 'chatgpt_mcp'), ('upcoming', 'cash', -888, '2026-01-16', 'pending', 'upcoming', 'manual'), ('cancelled', 'cash', -777, '2026-01-15', 'cancelled', 'upcoming', 'manual')"),
       // An ID shared across tables and identical dates must not lose a row.
@@ -60,7 +60,7 @@ describe('bounded cash and investment history', () => {
     expect(ordered.transactions.map(row => row.id)).toEqual(legacy.map(row => row.id))
     expect(new Set(collected.transactions.map(row => row.id)).size).toBe(507)
     expect(collected.transactions.find(row => row.id === 'debit')?.linked_transaction_id).toBe('credit')
-    expect(collected.transactions.find(row => row.id === 'tx-0001')).toMatchObject({ exclude_from_estimate: true, review_flags: ['synthetic'] })
+    expect(collected.transactions.find(row => row.id === 'tx-0001')).toMatchObject({ review_flags: ['synthetic'] })
     expect(await f.balances()).toEqual(balances)
   })
 

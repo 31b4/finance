@@ -1,5 +1,5 @@
 import { beforeEach, expect, it } from 'vitest'
-import { migrate, useFinanceWorkers } from './harness'
+import { migrate, retainedColumns, useFinanceWorkers } from './harness'
 import { EXPORT_TABLES } from '../../shared/data-export'
 import { holdingNativeValue } from '../../shared/holding'
 
@@ -28,7 +28,7 @@ async function counts() {
     (SELECT revision FROM financial_data_revision WHERE id = 1) AS revision`).first())!
 }
 
-it('upgrades 017 without changing any old application column/rowid, source revision or ledger fact', async () => {
+it('upgrades 017 without changing retained application columns or rowids, source revision or ledger fact', async () => {
   await f.db.batch([
     f.db.prepare("INSERT INTO accounts (id,name,type,balance,currency,quote_currency,symbol,asset_type,is_locked,updated_at) VALUES ('old','Legacy holding','investment',5,'SHARE','EUR','TEST.DE','stock',1,1)"),
     f.db.prepare("INSERT INTO accounts (id,name,type,balance,currency,asset_type) VALUES ('manual','Legacy manual','investment',500,'HUF','manual')"),
@@ -38,7 +38,7 @@ it('upgrades 017 without changing any old application column/rowid, source revis
   ])
   const snapshots = []
   for (const table of EXPORT_TABLES.filter(table => !['investment_position_anchors','investment_trade_sequence','investment_valuations'].includes(table))) {
-    const columns = (await f.db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>()).results.map(column => column.name)
+    const columns = await retainedColumns(f.db, table)
     const rows = (await f.db.prepare(`SELECT rowid, ${columns.join(',')} FROM ${table} ORDER BY rowid`).all()).results
     snapshots.push({ table, columns, rows })
   }

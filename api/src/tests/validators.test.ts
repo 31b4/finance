@@ -149,7 +149,6 @@ describe('Transaction validators', () => {
       date: '2026-04-01',
       description: 'Salary',
       category_id: 'cat-1',
-      exclude_from_estimate: false,
     })
     expect(result.success).toBe(true)
   })

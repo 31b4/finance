@@ -30,7 +30,7 @@ type RowSnapshot = {
   id: string; linked_transaction_id: string | null; account_id: string; account_name: string
   account_currency: string; account_type: string; account_locked: number
   amount: number; date: string; description: string | null; category_id: string | null
-  exclude_from_estimate: number; status: string | null; pending_kind: string | null
+  status: string | null; pending_kind: string | null
   review_source: string | null; review_batch_id: string | null; review_flags: string | null
   created_at: number | null; updated_at: number | null
 }
@@ -75,7 +75,6 @@ function rowSnapshot(row: TransferReviewRow): RowSnapshot {
     account_type: row.account_type, account_locked: row.account_locked,
     amount: row.amount, date: row.date, description: row.description ?? null,
     category_id: row.category_id ?? null,
-    exclude_from_estimate: row.exclude_from_estimate === 1 || row.exclude_from_estimate === true ? 1 : 0,
     status: row.status ?? null, pending_kind: row.pending_kind ?? null,
     review_source: row.review_source ?? null, review_batch_id: row.review_batch_id ?? null,
     review_flags: row.review_flags ?? null, created_at: row.created_at ?? null,
@@ -93,7 +92,6 @@ export function transferReviewView(outgoing: TransferReviewRow, incoming: Transf
     || outgoing.account_id === incoming.account_id || outgoing.date !== incoming.date
     || outgoing.description !== incoming.description
     || outgoing.category_id != null || incoming.category_id != null
-    || Boolean(outgoing.exclude_from_estimate) || Boolean(incoming.exclude_from_estimate)
     || !CASH_TYPES.has(outgoing.account_type) || !CASH_TYPES.has(incoming.account_type)
     || (outgoing.account_currency.toUpperCase() === incoming.account_currency.toUpperCase()
       && outgoing.amount + incoming.amount !== 0)) {

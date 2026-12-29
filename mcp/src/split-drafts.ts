@@ -11,12 +11,12 @@ type Direction = 'income' | 'expense'
 type LineInput = { category_id?: string | null; amount: number; note?: string | null }
 type SplitInput = {
   type: Direction; account_id: string; date: string; description?: string | null
-  receipt_total?: number | null; exclude_from_estimate?: boolean; lines: LineInput[]
+  receipt_total?: number | null; lines: LineInput[]
 }
 type CanonicalLine = { line_id: string; category_id: string | null; amount: number; signed_amount: number; note: string | null }
 type CanonicalSplit = {
   kind: 'split'; split_id: string; type: Direction; account_id: string; date: string; description: string | null
-  receipt_total: number | null; exclude_from_estimate: boolean; total: number; lines: CanonicalLine[]; review_flags: string[]
+  receipt_total: number | null; total: number; lines: CanonicalLine[]; review_flags: string[]
 }
 type DuplicateCandidate = { group_id: string; date: string; amount: number; status: string | null; description: string | null; line_count: number }
 
@@ -28,7 +28,7 @@ export type SplitLineRow = TransactionRow & {
 export type SplitView = {
   id: string; type: 'split'; split_id: string; direction: Direction; total: number; signed_total: number
   date: string; account_id: string; account_name: string; currency: string; description: string | null
-  exclude_from_estimate: boolean; line_count: number
+  line_count: number
   lines: Array<{ id: string; category_id: string | null; category_name: string | null; amount: number; signed_amount: number; note: string | null }>
   status: 'pending' | 'cancelled'; pending_kind: 'mcp_review'; review_source: 'chatgpt_mcp'
   review_batch_id: string | null; review_flags: string[]
@@ -37,7 +37,7 @@ export type SplitView = {
 type LinesChange = Array<{ category_id: string | null; amount: number; note: string | null }>
 type Operation = { split_id: string; action: 'edit' | 'decline'; changes?: Partial<{
   type: Direction; account_id: string; date: string; description: string | null
-  exclude_from_estimate: boolean; receipt_total: number | null; lines: LineInput[]
+  receipt_total: number | null; lines: LineInput[]
 }> }
 type StoredCorrection = {
   kind: 'split'; action: 'edit' | 'decline'; before: SplitView; after: SplitView
@@ -90,7 +90,7 @@ export function splitView(lines: SplitLineRow[]): SplitView {
     id: first.split_id!, type: 'split', split_id: first.split_id!, direction: signedTotal > 0 ? 'income' : 'expense',
     total: Math.abs(signedTotal), signed_total: signedTotal, date: first.date, account_id: first.account_id,
     account_name: first.account_name, currency: first.account_currency, description: first.split_description ?? null,
-    exclude_from_estimate: first.exclude_from_estimate === 1 || first.exclude_from_estimate === true, line_count: lines.length,
+    line_count: lines.length,
     lines: lines.map(line => ({ id: line.id, category_id: line.category_id ?? null, category_name: line.category_name ?? null,
       amount: Math.abs(line.amount), signed_amount: line.amount, note: line.description ?? null })),
     status: first.status === 'cancelled' ? 'cancelled' : 'pending', pending_kind: 'mcp_review', review_source: 'chatgpt_mcp',
@@ -173,7 +173,7 @@ export class SplitDraftService {
         kind: 'split', split_id: crypto.randomUUID(), type: input.type, account_id: accountId,
         date: assertDate(input.date, `${path}.date`), description: text(input.description, `${path}.description`),
         receipt_total: this.assertReceiptTotal(input.receipt_total, total, path),
-        exclude_from_estimate: input.exclude_from_estimate === true, total, lines, review_flags: [],
+        total, lines, review_flags: [],
       }
     })
     const { accountMap, categoryMap } = await this.dimensions(items)
@@ -200,7 +200,7 @@ export class SplitDraftService {
         return {
           item_number: index + 1, type: item.type, total: item.total, signed_total: item.type === 'income' ? item.total : -item.total,
           receipt_total: item.receipt_total, date: item.date, account_id: account.id, account_name: account.name, currency: account.currency,
-          description: item.description, exclude_from_estimate: item.exclude_from_estimate,
+          description: item.description,
           lines: item.lines.map((line, lineIndex) => ({ line_number: lineIndex + 1, category_id: line.category_id,
             category_name: line.category_id ? categoryMap.get(line.category_id)!.name : null, amount: line.amount, signed_amount: line.signed_amount, note: line.note })),
           warnings: item.review_flags,
@@ -227,7 +227,7 @@ export class SplitDraftService {
         || item.lines.some(line => !UUID.test(line.line_id) || typeof line.amount !== 'number' || !(line.amount > 0)
           || line.signed_amount !== (item.type === 'income' ? line.amount : -line.amount)
           || (line.category_id !== null && typeof line.category_id !== 'string') || (line.note !== null && typeof line.note !== 'string'))
-        || (item.description !== null && typeof item.description !== 'string') || typeof item.exclude_from_estimate !== 'boolean'
+        || (item.description !== null && typeof item.description !== 'string')
         || !Array.isArray(item.review_flags)) throw new Error('[proposal_corrupt] stored split proposal is invalid')
       try { assertDate(item.date, 'split date') } catch { throw new Error('[proposal_corrupt] stored split date is invalid') }
     })
@@ -283,11 +283,11 @@ export class SplitDraftService {
         .bind(item.split_id, item.description, now, now))
       for (const line of item.lines) {
         statements.push(this.env.DB.prepare(
-          `INSERT INTO transactions (id, account_id, category_id, amount, description, date, linked_transaction_id, exclude_from_estimate,
+          `INSERT INTO transactions (id, account_id, category_id, amount, description, date, linked_transaction_id,
              status, confirmed_at, cancelled_at, created_at, updated_at, pending_kind, review_source, review_batch_id, review_flags, split_id)
-           VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 'pending', NULL, NULL, ?, ?, 'mcp_review', 'chatgpt_mcp', ?, ?, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, NULL, 'pending', NULL, NULL, ?, ?, 'mcp_review', 'chatgpt_mcp', ?, ?, ?)`
         ).bind(line.line_id, item.account_id, line.category_id, line.signed_amount, line.note, item.date,
-          item.exclude_from_estimate ? 1 : 0, now, now, id, JSON.stringify(item.review_flags), item.split_id))
+          now, now, id, JSON.stringify(item.review_flags), item.split_id))
       }
       statements.push(this.env.DB.prepare("INSERT INTO audit_log (id, action, entity, entity_id, details, created_at) VALUES (?, 'CREATE', 'transaction_split', ?, ?, ?)")
         .bind(crypto.randomUUID(), item.split_id, JSON.stringify({ origin: 'chatgpt_mcp', batch_id: id, account_id: item.account_id, lines: item.lines.length, total: item.type === 'income' ? item.total : -item.total, status: 'pending' }), now))
@@ -354,7 +354,7 @@ export class SplitDraftService {
         ...before, direction: type, total, signed_total: type === 'income' ? total : -total,
         date: assertDate(changes.date ?? before.date, `${path}.changes.date`), account_id: account.id, account_name: account.name, currency: account.currency,
         description: changes.description === undefined ? before.description : text(changes.description, `${path}.changes.description`),
-        exclude_from_estimate: changes.exclude_from_estimate ?? before.exclude_from_estimate, line_count: newLines.length,
+        line_count: newLines.length,
         lines: newLines.map(line => ({ id: line.id, category_id: line.category_id, category_name: line.category_id ? categoryMap.get(line.category_id)!.name : null,
           amount: Math.abs(line.signed_amount), signed_amount: line.signed_amount, note: line.note })),
       }
@@ -452,12 +452,12 @@ export class SplitDraftService {
       statements.push(this.env.DB.prepare('UPDATE transactions SET split_id = NULL WHERE split_id = ?').bind(splitId))
       for (const line of item.new_lines) {
         statements.push(this.env.DB.prepare(
-          `INSERT INTO transactions (id, account_id, category_id, amount, description, date, linked_transaction_id, exclude_from_estimate,
+          `INSERT INTO transactions (id, account_id, category_id, amount, description, date, linked_transaction_id,
              status, confirmed_at, cancelled_at, created_at, updated_at, pending_kind, review_source, review_batch_id, review_flags, split_id)
-           VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 'pending', NULL, NULL, ?, ?, 'mcp_review', 'chatgpt_mcp', ?, ?, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, NULL, 'pending', NULL, NULL, ?, ?, 'mcp_review', 'chatgpt_mcp', ?, ?, ?)`
         ).bind(line.id, after.account_id, line.category_id, line.signed_amount,
           // A split reduced to one line becomes an ordinary draft that keeps the payee as its description.
-          single ? after.description || line.note : line.note, after.date, after.exclude_from_estimate ? 1 : 0,
+          single ? after.description || line.note : line.note, after.date,
           item.before.created_at ?? now, updatedAt, after.review_batch_id, JSON.stringify(after.review_flags), single ? null : splitId))
       }
       statements.push(this.env.DB.prepare(`DELETE FROM transactions WHERE id IN (${placeholders}) AND split_id IS NULL`).bind(...lineIds))

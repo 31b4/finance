@@ -14,7 +14,6 @@ export class TransactionMapper {
       date: transaction.date,
       price: transaction.price,
       linked_transaction_id: transaction.linked_transaction_id,
-      exclude_from_estimate: transaction.exclude_from_estimate,
       is_recurring: transaction.is_recurring,
       schedule_id: transaction.schedule_id,
       ...(transaction.status === 'pending' && transaction.occurrence_date && {

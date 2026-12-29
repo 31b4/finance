@@ -2,7 +2,7 @@ import { EXPORT_TABLES, EXPORT_EXCLUSIONS } from '../../shared/data-export'
 import { readFile, readdir } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import { unstable_splitSqlQuery } from 'wrangler'
-import { migrate, useFinanceWorkers } from './harness'
+import { migrate, retainedColumns, useFinanceWorkers } from './harness'
 const f = useFinanceWorkers({ migrateBeforeEach: false })
 async function apply(file: string) {
   const name = file.slice(0, -4)
@@ -31,17 +31,13 @@ async function snapshot() {
           ...Object.keys(EXPORT_EXCLUSIONS),
         ]).has(t.name),
       )
-      .map(async ({ name }) => ({
-        name,
-        columns: (
-          await f.db
-            .prepare(`PRAGMA table_info(${name})`)
-            .all<{ name: string }>()
-        ).results.map((c) => c.name),
-        rows: (
-          await f.db.prepare(`SELECT rowid,* FROM ${name} ORDER BY rowid`).all()
-        ).results,
-      })),
+      .map(async ({ name }) => {
+        const columns = await retainedColumns(f.db, name)
+        const { results: rows } = await f.db
+          .prepare(`SELECT rowid,${columns.join(',')} FROM ${name} ORDER BY rowid`)
+          .all()
+        return { name, columns, rows }
+      }),
   )
 }
 it.each(['main', 'epic'] as const)(
@@ -103,7 +99,8 @@ it.each(['main', 'epic'] as const)(
         )
         .all()
     ).results
-    expect(markers).toHaveLength(24)
+    expect(markers).toHaveLength(files.length)
+    expect(markers).toContainEqual({ migration_name: '024-remove-spending-estimate' })
     expect(markers).toContainEqual({ migration_name: '022-recurring-confirmation' })
     expect(markers).toContainEqual({ migration_name: '023-recurring-revert' })
     expect(markers).toContainEqual({

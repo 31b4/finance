@@ -159,7 +159,7 @@ export class TransferDraftService {
         [item.outgoing_id, item.from_account_id, -item.amount, item.incoming_id],
         [item.incoming_id, item.to_account_id, item.amount_to ?? item.amount, item.outgoing_id],
       ] as const) {
-        statements.push(this.env.DB.prepare("INSERT INTO transactions (id, account_id, category_id, amount, description, date, linked_transaction_id, exclude_from_estimate, status, confirmed_at, cancelled_at, created_at, updated_at, pending_kind, review_source, review_batch_id, review_flags) VALUES (?, ?, NULL, ?, ?, ?, ?, 0, 'pending', NULL, NULL, ?, ?, 'mcp_review', 'chatgpt_mcp', ?, ?)")
+        statements.push(this.env.DB.prepare("INSERT INTO transactions (id, account_id, category_id, amount, description, date, linked_transaction_id, status, confirmed_at, cancelled_at, created_at, updated_at, pending_kind, review_source, review_batch_id, review_flags) VALUES (?, ?, NULL, ?, ?, ?, ?, 'pending', NULL, NULL, ?, ?, 'mcp_review', 'chatgpt_mcp', ?, ?)")
           .bind(rowId, accountId, amount, item.description, item.date, linkedId, now, now, id, JSON.stringify(item.warnings)))
         statements.push(this.env.DB.prepare("INSERT INTO audit_log (id, action, entity, entity_id, details, created_at) VALUES (?, 'CREATE', 'transaction', ?, ?, ?)")
           .bind(crypto.randomUUID(), rowId, JSON.stringify({ origin: 'chatgpt_mcp', batch_id: id, transfer_pair_id: item.outgoing_id }), now))

@@ -15,7 +15,6 @@ export interface SaveSplitDto {
   account_id: string
   date: string
   description?: string | null
-  exclude_from_estimate?: boolean
   lines: SplitLineDto[]
   balance_adjustment?: BalanceAdjustmentDto
 }
@@ -25,7 +24,6 @@ export interface TransactionSplitResponseDto {
   description: string | null
   account_id: string
   date: string
-  exclude_from_estimate: boolean
   total: number
   lines: TransactionResponseDto[]
 }

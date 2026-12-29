@@ -375,7 +375,7 @@ The schema is defined by the full ordered sequence in [api/migrations](api/migra
 
 ### Data exports
 
-Settings CSV exports the **posted cash ledger** (`transactions`), including both cash transfer legs and cash legs of investment purchases/sales. It preserves transaction/account/category IDs, linked IDs, account currencies, signed native amounts, descriptions, and spending-estimate exclusions. Pending/cancelled rows and the separate investment buy/sell history are excluded. Linked rows are labelled Transfer rather than income/expense.
+Settings CSV exports the **posted cash ledger** (`transactions`), including both cash transfer legs and cash legs of investment purchases/sales. It preserves transaction/account/category IDs, linked IDs, account currencies, signed native amounts, and descriptions. Pending/cancelled rows and the separate investment buy/sell history are excluded. Linked rows are labelled Transfer rather than income/expense.
 
 Settings JSON uses authenticated `GET /export`, a single read-only D1 batch for a consistent database snapshot. Its `finance-manager-data-export` format has `exportVersion: 1`, an ISO `exportedAt`, `schemaVersion` (latest applied migration filename without `.sql`), the ordered `migrations` list, and a `manifest` with table row counts, explicit exclusions, and `restoreSupported: false`. This replaces the earlier partial `version: "1.0"` extract. The `data` object includes all rows and columns from:
 
@@ -426,7 +426,6 @@ All ordinary requests, including `/` and `/version`, require an exact `Origin` a
 | GET | `/transfers/exchange-rate` | Retrieve an exchange rate |
 | POST | `/transfers` | Create a linked transfer |
 | GET | `/dashboard/net-worth` | Account/net-worth summary |
-| GET | `/dashboard/spending-estimate` | Existing spending-estimate API calculation |
 | GET | `/financial-outlook/latest` | Latest saved financial forecast and freshness |
 | GET | `/financial-outlook-snapshots` | Cursor-paginated forecast history |
 | GET | `/market/search` | Search market symbols |
