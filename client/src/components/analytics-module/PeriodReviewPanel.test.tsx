@@ -47,6 +47,24 @@ function openSummary(name: string) {
 }
 
 describe('period review details', () => {
+  it('labels each monthly change and shows lower spending in red', () => {
+    show()
+    const cards = within(screen.getByRole('region', { name: 'Period totals' }))
+    expect(cards.getAllByText('vs last month')).toHaveLength(3)
+    const expenses = within(cards.getByRole('button', { name: /Expenses/ }))
+    expect(expenses.getByText('−29 200 HUF')).toHaveClass('text-[color:var(--review-negative)]')
+  })
+
+  it('labels annual changes and keeps increased spending red', () => {
+    show({}, { period: 'year', startDate: '2026-01-01', history: [
+      { id: 'early', account_id: 'travel', date: '2024-12-01', amount: -1, description: 'Earlier' },
+    ] })
+    const cards = within(screen.getByRole('region', { name: 'Period totals' }))
+    expect(cards.getAllByText('vs last year')).toHaveLength(3)
+    const expenses = within(cards.getByRole('button', { name: /Expenses/ }))
+    expect(expenses.getByText('+8 000 HUF')).toHaveClass('text-[color:var(--review-negative)]')
+  })
+
   it.each([
     ['Income', '0 HUF', '+50 000 HUF'],
     ['Expenses', '−37 200 HUF', '−8 000 HUF'],
@@ -240,6 +258,7 @@ describe('period review details', () => {
   it.each([{ period: 'allTime' as const }, { comparisonReady: false }, { projected: true }])(
     'keeps single-period entries without a comparison for %o', options => {
       show({}, options)
+      expect(screen.getByRole('region', { name: 'Period totals' })).not.toHaveTextContent('vs last')
       const dialog = openSummary('Expenses')
       expect(dialog.queryByRole('slider')).toBeNull()
       expect(dialog.getByText('Sunday shop')).toBeVisible()
@@ -333,6 +352,7 @@ describe('period review details', () => {
   it('masks totals, native values, category changes and chart paths in privacy mode', () => {
     privacy.privacyMode = 'hidden'
     show()
+    expect(screen.getByRole('region', { name: 'Period totals' })).not.toHaveTextContent('vs last')
     expect(screen.queryByRole('button', { name: /Sort categories/ })).toBeNull()
     expect(screen.getByRole('button', { name: /Net flow/ })).toHaveClass('border-border')
     expect(document.querySelector('circle[stroke-dasharray]')).toBeNull()
