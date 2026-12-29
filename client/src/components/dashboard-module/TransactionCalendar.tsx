@@ -207,7 +207,7 @@ export function TransactionCalendar({
           </div>
         </div>
 
-        <aside className="rounded-xl border border-border/60 bg-background/30 xl:min-h-[28rem]" aria-live="polite">
+        <aside className="rounded-xl border border-border/60 bg-background/30 xl:flex xl:flex-col" aria-live="polite">
           <div className="border-b border-border/60 p-3">
             <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold tracking-wide text-muted-foreground"><CalendarDays className="h-3.5 w-3.5" />SELECTED DAY</div>
             <div className="flex items-start justify-between gap-2">
@@ -220,7 +220,7 @@ export function TransactionCalendar({
               {(selectedTotals.transfer ?? 0) > 0 && <SummaryPill label="Transfer" value={selectedTotals.transfer!} hidden={privacyMode === 'hidden'} tone="text-primary bg-primary/10" />}
             </div>
           </div>
-          <div className="max-h-[22rem] divide-y divide-border/60 overflow-y-auto">
+          <div className="max-h-[22rem] divide-y divide-border/60 overflow-y-auto xl:h-0 xl:max-h-none xl:grow">
             {selectedTransactions.length ? selectedTransactions.map(tx => {
               const transfer = !!tx.linked_transaction_id
               const label = transfer ? `Transfer ${tx.amount < 0 ? 'to' : 'from'} ${tx.relatedTx ? getAccountName(tx.relatedTx.account_id) : 'account'}` : (tx.description || (tx.splitGroup ? 'Split' : getCategoryName(tx.category_id)))
