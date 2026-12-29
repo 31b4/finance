@@ -1,3 +1,4 @@
+import { isForecastEvent, maxForecastEvents } from '../../../shared/forecast-events'
 import { FinancialOutlookSnapshot, FinancialOutlookSnapshotRow } from '../models/FinancialOutlook'
 import { FinancialOutlookRepository } from '../repositories/financial-outlook.repository'
 
@@ -44,6 +45,7 @@ export class FinancialOutlookService {
       },
       source_coverage: coverage,
       horizons: Array.isArray(payload.horizons) ? payload.horizons as FinancialOutlookSnapshot['horizons'] : [],
+      forecast_events: Array.isArray(payload.forecast_events) ? payload.forecast_events.slice(0, maxForecastEvents).filter(isForecastEvent) : [],
       cash_balance_path: Array.isArray(payload.cash_balance_path) ? payload.cash_balance_path as FinancialOutlookSnapshot['cash_balance_path'] : [],
       cash_balance_history: Array.isArray(payload.cash_balance_history) ? payload.cash_balance_history as FinancialOutlookSnapshot['cash_balance_history'] : [],
       cash_balance_history_year: Array.isArray(payload.cash_balance_history_year) ? payload.cash_balance_history_year as FinancialOutlookSnapshot['cash_balance_history_year'] : [],

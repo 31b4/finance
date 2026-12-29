@@ -2,13 +2,14 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent, ReactNode } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { cn } from '../../lib/utils'
+import { accentColors, type Accent, type ColorStop, type Tint } from './chart-accents'
+import { balanceControls, curveCommand } from './balance-curve'
 import { calendarTicks } from './calendar-ticks'
 
 // Adapted from EasyUI's Interactive Area Chart (MIT; see licenses/easyui.txt).
 // Retains the reference's smooth SVG curve, reveal and scrubbing treatment.
 // Readouts use original observations; bounded controls prevent visual overshoot
 // and every missing observation still breaks the line and fill.
-type Accent = { color: string; weight: number }
 export type AreaChartPoint = {
   date: string
   value: number | null
@@ -46,36 +47,9 @@ const clamp = (value: number, min: number, max: number) => Math.min(Math.max(val
 const finite = (value: number | null | undefined): value is number => value != null && Number.isFinite(value)
 const fullDate = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
-type ColorStop = { offset: number; color: string }
-type Tint = { color: string; center: number; share: number }
 type CurveAccent = {
   index: number; line: string; stops: ColorStop[]; tints: Tint[]
   x1: number; y1: number; x2: number; y2: number
-}
-
-function accentColors(accents: Accent[], base: string) {
-  const parts = accents.filter(part => finite(part.weight) && part.weight > 0)
-  const total = parts.reduce((sum, part) => sum + part.weight, 0)
-  if (!finite(total) || !parts.some(part => part.color !== base)) return null
-
-  // Center each blend on the proportional boundary. Cap its width on both
-  // sides so even a small share retains a stretch of its own color.
-  const stops = [{ offset: 0, color: base }]
-  const tints: Tint[] = []
-  let offset = 0
-  for (const [i, { color, weight }] of parts.entries()) {
-    const share = weight / total
-    if (color !== base) tints.push({ color, center: offset + share / 2, share })
-    const fade = (neighbor?: Accent) => neighbor
-      ? Math.min(0.06, Math.min(weight, neighbor.weight) / total / 3)
-      : Math.min(0.16, weight / total / 3)
-    stops.push({ offset: offset + fade(parts[i - 1]), color })
-    offset += share
-    stops.push({ offset: offset - fade(parts[i + 1]), color })
-  }
-
-  stops.push({ offset: 1, color: base })
-  return { stops, tints }
 }
 
 // A repeating dot pattern keeps the number of SVG elements independent of
@@ -199,17 +173,11 @@ export function InteractiveAreaChart({ data, label, formatValue, color = 'hsl(va
         const before = segment[Math.max(0, position - 2)], previous = segment[position - 1]
         const after = segment[Math.min(segment.length - 1, position + 1)]
         const x1 = x(previous), x2 = x(i), y1 = y(data[previous][key]!), y2 = y(data[i][key]!)
-        const slope = (y2 - y1) / (x2 - x1 || 1)
-        const beforeSlope = before === previous ? slope : (y1 - y(data[before][key]!)) / (x1 - x(before) || 1)
-        const afterSlope = after === i ? slope : (y(data[after][key]!) - y2) / (x(after) - x2 || 1)
-        // Bound the smooth Bezier controls to this interval, so the curve has
-        // no invented peaks and stays horizontal at plateaus and turning points.
-        const tangent1 = beforeSlope * slope <= 0 ? 0 : (beforeSlope + slope) / 2
-        const tangent2 = afterSlope * slope <= 0 ? 0 : (afterSlope + slope) / 2
-        const third = (x2 - x1) / 3
-        const c1y = clamp(y1 + tangent1 * third, Math.min(y1, y2), Math.max(y1, y2))
-        const c2y = clamp(y2 - tangent2 * third, Math.min(y1, y2), Math.max(y1, y2))
-        const curve = ` C${x1 + third} ${c1y} ${x2 - third} ${c2y} ${x2} ${y2}`
+        const end = { x: x2, y: y2 }
+        const controls = balanceControls({ x: x1, y: y1 }, end,
+          before === previous ? undefined : { x: x(before), y: y(data[before][key]!) },
+          after === i ? undefined : { x: x(after), y: y(data[after][key]!) })
+        const curve = curveCommand(...controls, end)
         const accents = data[i].accents
         if (key === 'value' && y1 !== y2 && accents?.length) {
           const colors = accentColors(accents, color)

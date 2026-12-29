@@ -1,3 +1,4 @@
+import type { ForecastEvent } from '../../../../shared/forecast-events'
 import type { HoldingFields } from '../../../../shared/holding'
 import type { PendingKind, ReviewSource } from '../../lib/transaction-review'
 
@@ -53,6 +54,7 @@ export type FinancialOutlookHorizon = {
 
 export type FinancialOutlookCashPathPoint = FinancialOutlookRange & {
   day: number
+  ordinary_spending?: number
 }
 
 export type FinancialOutlookHistoricalCashPoint = {
@@ -70,6 +72,7 @@ export type FinancialOutlookSnapshot = {
   data_quality: { score: number; label: 'high' | 'moderate' | 'limited'; reasons: string[] }
   source_coverage: Record<string, unknown>
   horizons: FinancialOutlookHorizon[]
+  forecast_events?: ForecastEvent[]
   cash_balance_path: FinancialOutlookCashPathPoint[]
   cash_balance_history: FinancialOutlookHistoricalCashPoint[]
   cash_balance_history_year: FinancialOutlookHistoricalCashPoint[]

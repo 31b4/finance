@@ -129,6 +129,8 @@ describe('MCP protocol surface', () => {
     expect(body.result.instructions).toContain('do not assume income stops after that one deposit')
     expect(body.result.instructions).toContain('do not count the same likely paycheck or bill twice')
     expect(body.result.instructions).toContain('Reconcile previous forecast assumptions and plans')
+    expect(body.result.instructions).toContain('forecast_events')
+    expect(body.result.instructions).toContain('Scheduled events already count in known cash')
     expect(body.result.instructions).toContain('For forecasts, make evidence-based assumptions about future events')
   })
 

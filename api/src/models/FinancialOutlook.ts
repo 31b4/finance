@@ -1,3 +1,4 @@
+import type { ForecastEvent } from '../../../shared/forecast-events'
 export type FinancialOutlookRange = { low: number; expected: number; high: number }
 
 export type FinancialOutlookHorizon = {
@@ -7,6 +8,7 @@ export type FinancialOutlookHorizon = {
 
 export type FinancialOutlookCashPathPoint = FinancialOutlookRange & {
   day: number
+  ordinary_spending?: number
 }
 
 export type FinancialOutlookHistoricalCashPoint = {
@@ -29,6 +31,7 @@ export interface FinancialOutlookSnapshot {
   }
   source_coverage: Record<string, unknown>
   horizons: FinancialOutlookHorizon[]
+  forecast_events?: ForecastEvent[]
   cash_balance_path: FinancialOutlookCashPathPoint[]
   cash_balance_history: FinancialOutlookHistoricalCashPoint[]
   cash_balance_history_year: FinancialOutlookHistoricalCashPoint[]
