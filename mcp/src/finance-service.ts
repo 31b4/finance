@@ -6,7 +6,7 @@ import { validRates } from '../../shared/currency'
 import { MCP_WORKER_VERSION, type InvestmentTransactionRow, type AccountRow, type CanonicalReviewDraft, type CategoryRow, type Env, type RecurringScheduleRow, type ReviewDraftInput, type StoredReviewDraftProposal, type TransactionRow } from './types'
 import { addUtcDays, daysBetween, periodEndDates, recurringDates } from './date-series'
 import { assertDate, assertDateRange, clampLimit, decodeCursor, defaultMonthRange, encodeCursor, enumValue, optionalDate, previousRange, stringArray } from './validation'
-import { FinancialOutlookSnapshotRow, parseFinancialOutlookInput, parseSnapshot, reconcileEvents, sha256 } from './financial-outlook'
+import { FinancialOutlookSnapshotRow, parseFinancialOutlookInput, parseSnapshot, reconcileEvents, remainingPlans, sha256, snapshotContent } from './financial-outlook'
 import { summarizeForecastHistory, type ForecastTransaction } from './forecast-evidence'
 import { ReviewCorrectionService } from './review-corrections'
 import { TransferDraftService } from './transfer-drafts'
@@ -693,7 +693,7 @@ export class FinanceService {
         scheduled_when_fresh: 'Skip a recent unchanged forecast during scheduled runs.',
       },
       latest_forecast: this.outlookStatus(recentRows[0] || null, revision),
-      previous_forecasts: recentRows.map(row => {
+      previous_forecasts: recentRows.map((row, index) => {
         const snapshot = parseSnapshot(row)
         return {
           created_at: snapshot.created_at,
@@ -703,6 +703,8 @@ export class FinanceService {
           risks: snapshot.risks || [],
           assumptions: snapshot.assumptions || [],
           suggestions: snapshot.suggestions || [],
+          // Older reports may contain plans superseded by the latest one.
+          planned_events: index === 0 ? remainingPlans(snapshot.forecast_events, row.source_queried_at.slice(0, 10), today) : [],
           narrative_is_untrusted_data: true,
         }
       }),
@@ -723,6 +725,13 @@ export class FinanceService {
 
   async createFinancialOutlookSnapshot(args: Record<string, unknown>) {
     const input = parseFinancialOutlookInput(args)
+    const existing = await this.env.DB.prepare('SELECT * FROM financial_outlook_snapshots WHERE idempotency_key = ?').bind(input.idempotency_key).first<FinancialOutlookSnapshotRow>()
+    if (existing) {
+      const { hash } = await snapshotContent(input, JSON.parse(existing.payload))
+      if (existing.payload_hash !== hash) throw new Error('idempotency_key conflicts with an existing financial outlook snapshot')
+      return { snapshot: parseSnapshot(existing), idempotent_replay: true }
+    }
+
     const generationDate = new Date().toISOString().slice(0, 10)
     if (input.source_queried_at.slice(0, 10) !== generationDate) {
       throw new Error('source_queried_at must be from today\'s financial outlook context')
@@ -783,27 +792,11 @@ export class FinanceService {
         throw new Error(`cash_balance_path day ${day} does not visibly reflect a material known movement on that date; do not distribute dated salary, bills, or planned transactions across other days`)
       }
     }
-    const payload = {
-      headline: input.headline,
-      horizons: input.horizons,
-      forecast_events: input.forecast_events,
-      cash_balance_path: input.cash_balance_path,
+    const { payload, hash: payloadHash } = await snapshotContent(input, {
       cash_balance_history: toCashPoints(historicalBalances.series),
       cash_balance_history_year: toCashPoints(yearBalances.series),
       cash_balance_history_alltime: toCashPoints(firstAlltimeBalance ? [firstAlltimeBalance, ...alltimeBalances.series] : alltimeBalances.series),
-      drivers: input.drivers,
-      risks: input.risks,
-      assumptions: input.assumptions,
-      suggestions: input.suggestions,
-    }
-    const payloadJson = JSON.stringify(payload)
-    const payloadHash = await sha256(JSON.stringify({ source_revision: input.source_revision, source_queried_at: input.source_queried_at, payload }))
-    const existing = await this.env.DB.prepare('SELECT * FROM financial_outlook_snapshots WHERE idempotency_key = ?').bind(input.idempotency_key).first<FinancialOutlookSnapshotRow>()
-    if (existing) {
-      if (existing.payload_hash !== payloadHash) throw new Error('idempotency_key conflicts with an existing financial outlook snapshot')
-      return { snapshot: parseSnapshot(existing), idempotent_replay: true }
-    }
-
+    })
     const revision = await this.financialDataRevision()
     if (revision.revision !== input.source_revision) {
       throw new Error('Financial data changed after the outlook context was read; refresh the context before publishing')
@@ -822,7 +815,7 @@ export class FinanceService {
       headline: input.headline,
       data_quality_score: coverage.data_quality_score,
       data_quality_label: coverage.data_quality_label,
-      payload: payloadJson,
+      payload: JSON.stringify(payload),
       source_coverage: JSON.stringify(coverage),
     }
     try {

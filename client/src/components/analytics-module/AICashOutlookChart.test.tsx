@@ -299,6 +299,21 @@ describe('forecast event curves', () => {
     expect(chart.querySelector('[data-forecast-range]')).toBeInTheDocument()
   })
 
+  it('keeps touch targets separate when consecutive days reverse direction', () => {
+    const report = annotatedReport()
+    report.forecast_events![1].day = 8
+    render(<AICashOutlookChart snapshot={report} {...props} />)
+    const pay = screen.getByRole('button', { name: /Salary/ })
+    const rent = screen.getByRole('button', { name: /Rent/ })
+    const end = pay.querySelector('clipPath rect')!
+    const start = rent.querySelector('clipPath rect')!
+    expect(Number(end.getAttribute('x')) + Number(end.getAttribute('width'))).toEqual(Number(start.getAttribute('x')))
+    for (const event of [pay, rent]) {
+      expect(event.querySelector('path[stroke="transparent"]')).toHaveAttribute('clip-path')
+      expect(event.querySelector('path[stroke^="url"]')).toHaveAttribute('pointer-events', 'none')
+    }
+  })
+
   it('colors the incoming segment by direction and blends spending and investment shares', () => {
     const report = annotatedReport()
     report.forecast_events!.push({ ...report.forecast_events![1], day: 90, amount: -1500 })

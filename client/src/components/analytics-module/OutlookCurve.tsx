@@ -65,14 +65,16 @@ export function OutlookCurve({ points = [], stroke, fillId, events }: {
       const range = events && series.every(point => point.payload.range)
         ? 'M' + rangeEdge(series, curves, 1, scale) + ' L' + rangeEdge(series, curves, 0, scale) + ' Z'
         : undefined
+      const highlights = events?.days.map(day => curves.find(({ to }) => to.payload.timestamp === day.timestamp))
       return <g key={first.payload.timestamp}>
         {fillId && <path d={`${line} L${last.x} ${bottom} L${first.x} ${bottom} Z`} fill={`url(#${fillId})`} />}
         {range && <path data-forecast-range="" d={range} fill={stroke} fillOpacity={0.2} stroke={stroke} strokeOpacity={0.36} strokeWidth={1} />}
-        <path d={line} stroke={stroke} strokeWidth={2} />
-        {events?.days.map((day, index) => {
-          const curve = curves.find(({ to }) => to.payload.timestamp === day.timestamp)
+        <path d={line} stroke={stroke} strokeWidth={2} pointerEvents="none" />
+        {events && highlights?.map((curve, index) => {
           if (!curve) return null
+          const day = events.days[index]
           return <EventSegment key={day.timestamp} day={day} from={curve.from} to={curve.to} command={curve.command}
+            previousEnd={highlights[index - 1]?.to.x} nextStart={highlights[index + 1]?.from.x}
             selected={index === events.selected} onSelect={() => events.onSelect(index)} onHover={events.onHover} />
         })}
       </g>

@@ -35,8 +35,9 @@ function signedAmount(amount: number) {
 // Recharts supplies the scaled endpoints of the actual daily line segment.
 // As in Cash Balance Trend, mix only contributions in the direction of the
 // close. Counterflows remain in the details without inventing intraday peaks.
-export function EventSegment({ from, to, command, day, selected, onSelect, onHover }: {
+export function EventSegment({ from, to, command, previousEnd, nextStart, day, selected, onSelect, onHover }: {
   from: ChartCoordinate; to: ChartCoordinate; command: string
+  previousEnd?: number; nextStart?: number
   day: EventDay; selected: boolean; onSelect: () => void; onHover: (day?: EventDay) => void
 }) {
   const id = useId()
@@ -48,6 +49,11 @@ export function EventSegment({ from, to, command, day, selected, onSelect, onHov
   }
   const colors = accentColors(Array.from(weights, ([color, weight]) => ({ color, weight })), 'hsl(var(--forecast))')
   const path = `M${from.x} ${from.y}${command}`
+  // Split the space between events equally. On narrow charts an unbounded
+  // touch target could swallow the entire preceding day's movement.
+  const radius = 7
+  const left = previousEnd == null ? from.x - radius : (previousEnd + from.x) / 2
+  const right = nextStart == null ? to.x + radius : (to.x + nextStart) / 2
   return <g role="button" tabIndex={0} aria-label={day.label + ' · ' + day.events.map(event => event.label).join(', ')}
     aria-pressed={selected} className="group cursor-pointer outline-none" onClick={onSelect}
     onPointerEnter={event => { if (event.pointerType === 'mouse') onHover(day) }} onPointerLeave={() => onHover()}
@@ -61,8 +67,11 @@ export function EventSegment({ from, to, command, day, selected, onSelect, onHov
       {colors.stops.map((stop, i) => <stop key={i} offset={stop.offset} stopColor={stop.color} />)}
     </linearGradient>}
     <path d={path} stroke={colors ? `url(#${id})` : 'hsl(var(--forecast))'} strokeWidth={selected ? 3.5 : 2.5}
-      className="group-focus-visible:stroke-foreground" />
-    <path d={path} stroke="transparent" strokeWidth={14} strokeLinecap="round" />
+      pointerEvents="none" className="group-focus-visible:stroke-foreground" />
+    <clipPath id={`${id}-hit`}>
+      <rect x={left} y={Math.min(from.y, to.y) - radius} width={right - left} height={Math.abs(to.y - from.y) + 2 * radius} />
+    </clipPath>
+    <path d={path} stroke="transparent" strokeWidth={2 * radius} strokeLinecap="round" clipPath={`url(#${id}-hit)`} />
   </g>
 }
 

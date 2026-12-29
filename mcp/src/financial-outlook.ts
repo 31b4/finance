@@ -137,7 +137,7 @@ function parseEvents(value: unknown): ForecastEvent[] | undefined {
   }).sort((a, b) => a.day - b.day)
 }
 
-// Scheduled markers describe cash already in the daily total. Only additional
+// Scheduled events describe cash already in the daily total. Only additional
 // estimates change that total. Check the net of all events before comparing
 // against the balance so e.g. rent and payroll can land on the same day.
 export function reconcileEvents(input: FinancialOutlookInput, known: Map<number, number>, evidence: Map<string, Map<string, number>>) {
@@ -151,8 +151,13 @@ export function reconcileEvents(input: FinancialOutlookInput, known: Map<number,
         throw new Error(`Scheduled event on ${date} must match its event_ref and liquid cash impact`)
       }
     } else {
-      if (event.source === 'inferred' && records && [...records.values()].includes(event.amount)) {
-        throw new Error(`Inferred event on ${date} duplicates a scheduled amount. Use its event_ref instead.`)
+      for (const [ref, impact] of records ?? []) {
+        if (impact !== event.amount) continue
+        // A distinct user plan can cost as much as a scheduled purchase.
+        // Require both to be identified before counting the second movement.
+        const scheduled = input.forecast_events?.find(other => other.day === event.day && other.event_ref === ref)
+        if (event.source === 'planned' && scheduled && scheduled.label.toLowerCase() !== event.label.toLowerCase()) continue
+        throw new Error(`Event on ${date} duplicates a scheduled amount. Use its event_ref. For a separate user plan, include the scheduled event and distinguish both labels.`)
       }
       amount = addDecimal(amount, event.amount)
     }
@@ -197,6 +202,41 @@ export function parseFinancialOutlookInput(value: Record<string, unknown>): Fina
     assumptions: textList(value.assumptions, 'assumptions', 5),
     suggestions: textList(value.suggestions, 'suggestions', 3),
   }
+}
+
+type CashHistory = { date: string; balance: number }[]
+
+// Keep the v4 field order for existing hashes. An identical retry uses the
+// original server-supplied history, even after the underlying ledger changes.
+export async function snapshotContent(input: FinancialOutlookInput, history: {
+  cash_balance_history: CashHistory
+  cash_balance_history_year: CashHistory
+  cash_balance_history_alltime: CashHistory
+}) {
+  const payload = {
+    headline: input.headline,
+    horizons: input.horizons,
+    forecast_events: input.forecast_events,
+    cash_balance_path: input.cash_balance_path,
+    cash_balance_history: history.cash_balance_history,
+    cash_balance_history_year: history.cash_balance_history_year,
+    cash_balance_history_alltime: history.cash_balance_history_alltime,
+    drivers: input.drivers,
+    risks: input.risks,
+    assumptions: input.assumptions,
+    suggestions: input.suggestions,
+  }
+  const hash = await sha256(JSON.stringify({ source_revision: input.source_revision, source_queried_at: input.source_queried_at, payload }))
+  return { payload, hash }
+}
+
+export function remainingPlans(events: unknown, generationDate: string, today: string) {
+  if (!Array.isArray(events)) return []
+  return events.slice(0, maxForecastEvents).filter(isForecastEvent).flatMap(event => {
+    if (event.source !== 'planned') return []
+    const date = addUtcDays(generationDate, event.day)
+    return date > today ? [{ date, label: event.label, kind: event.kind, amount: event.amount, confidence: event.confidence }] : []
+  })
 }
 
 export async function sha256(value: string) {

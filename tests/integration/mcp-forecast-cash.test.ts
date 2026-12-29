@@ -58,7 +58,7 @@ it('accepts a flat cash path when only an excluded account pays a bill', async (
   })
 })
 
-it('checks individual scheduled cash and same-day estimates, then serves immutable markers through both API reads', async () => {
+it('checks individual scheduled cash and same-day estimates, then serves immutable events through both API reads', async () => {
   await f.db.prepare("UPDATE accounts SET balance=100000 WHERE id='cash'").run()
   await f.db.prepare("UPDATE accounts SET balance=0 WHERE id='savings'").run()
   await f.db.prepare(`INSERT INTO transactions (id,account_id,amount,date,status,pending_kind)
@@ -82,10 +82,17 @@ it('checks individual scheduled cash and same-day estimates, then serves immutab
   await expect(publish({forecast_events:[salary]})).rejects.toThrow('expected must be')
   const inferred = { day: 2, label: 'Paycheck', kind: 'income', amount: 50000, source: 'inferred', confidence: 'high', reason: 'Repeated deposits' }
   await expect(publish({forecast_events:[inferred,investment]})).rejects.toThrow('duplicates a scheduled amount')
+  const duplicate = { ...inferred, label: 'salary', source: 'planned' }
+  await expect(publish({forecast_events:[salary,duplicate,investment]})).rejects.toThrow('duplicates a scheduled amount')
   await expect(publish({})).resolves.toMatchObject({snapshot:{schema_version:5,forecast_events:input.forecast_events},idempotent_replay:false})
   await expect(publish({})).resolves.toMatchObject({idempotent_replay:true})
   await expect(publish({forecast_events:[salary,{...investment,label:'Other'}]})).rejects.toThrow('idempotency_key conflicts')
   await f.db.prepare("UPDATE transactions SET amount=55000 WHERE id='pay'").run()
+  await expect(publish({})).resolves.toMatchObject({idempotent_replay:true})
+  await expect(publish({headline:'A different report'})).rejects.toThrow('idempotency_key conflicts')
+  await expect(publish({idempotency_key:'new-report-key'})).rejects.toThrow('cash impact')
+  const next = await f.tool('get_financial_outlook_context', {})
+  expect(next).toMatchObject({previous_forecasts:[{planned_events:[{date:date(2),label:'ETF purchase',amount:-10000}]}]})
   expect(await (await f.request('/financial-outlook/latest')).json()).toMatchObject({snapshot:{forecast_events:input.forecast_events}})
   expect(await (await f.request('/financial-outlook-snapshots')).json()).toMatchObject({snapshots:[{forecast_events:input.forecast_events}]})
 })

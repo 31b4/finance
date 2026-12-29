@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseFinancialOutlookInput, reconcileEvents } from './financial-outlook'
+import { parseFinancialOutlookInput, reconcileEvents, remainingPlans } from './financial-outlook'
 
 const validInput = {
   idempotency_key: 'forecast-run-2026-08-26',
@@ -80,6 +80,28 @@ describe('forecast events', () => {
     expect(() => reconcileEvents(input, known, new Map())).toThrow('2026-08-27')
     input.cash_balance_path[2].ordinary_spending = 1
     expect(() => reconcileEvents(input, known, records)).toThrow('only on days')
+  })
+
+  it('counts a plan matching a scheduled amount only when both payments are identified', () => {
+    const known = new Map([[2, -200]])
+    const records = new Map([['2026-08-28', new Map([['tx:rent', -200]])]])
+    const rent = { ...salary, label: 'Rent', kind: 'expense', amount: -200, source: 'scheduled', event_ref: 'tx:rent' }
+    const plan = { ...salary, label: 'Travel', kind: 'expense', amount: -200, source: 'planned' }
+    const reconcile = (forecast_events: unknown[]) => {
+      const input = parseFinancialOutlookInput({ ...validInput, forecast_events })
+      input.cash_balance_path[2].expected = 600
+      return reconcileEvents(input, known, records)
+    }
+    expect(() => reconcile([plan])).toThrow('duplicates a scheduled amount')
+    expect(() => reconcile([{ ...plan, label: ' rent ' }, rent])).toThrow('duplicates a scheduled amount')
+    expect(reconcile([plan, rent]).get(2)).toBe(-200)
+  })
+
+  it('retains future user plans by absolute date and leaves out expired or inferred events', () => {
+    const plan = { ...salary, source: 'planned' }
+    expect(remainingPlans([plan, { ...plan, day: 1 }, salary], '2026-08-31', '2026-09-01'))
+      .toEqual([{ date: '2026-09-02', label: 'Salary', amount: 1800, kind: 'income', confidence: 'high' }])
+    expect(remainingPlans(undefined, '2026-08-31', '2026-09-01')).toEqual([])
   })
 
   it('bounds events and rejects duplicate estimates and reused scheduled references', () => {
