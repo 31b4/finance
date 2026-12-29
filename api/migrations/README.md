@@ -52,7 +52,7 @@ Migration **021-market-data-cache.sql** adds only the bounded reconstructible pr
 
 ## Main / investment epic integration (#169)
 
-Keep both `017-investment-transfer-links.sql` and `017-transaction-splits.sql` unchanged. They were developed on independent branches and add independent columns/tables. History tracks the complete migration name (filename without `.sql`, not the numeric prefix); on fresh installs lexical order runs investment links, transaction splits, then 018–023. A database already on main skips transaction splits and applies the missing investment sequence. A database already on the investment epic applies only the missing split file. Both paths are tested with existing rows, both history markers and valid foreign keys. There are 24 migration files through prefix 023. The next new migration is 024. Do not rename either existing 017 or edit its schema SQL to resolve the shared prefix.
+Keep both `017-investment-transfer-links.sql` and `017-transaction-splits.sql` unchanged. They were developed on independent branches and add independent columns/tables. History tracks the complete migration name (filename without `.sql`, not the numeric prefix); on fresh installs lexical order runs investment links, transaction splits, then 018–024. A database already on main skips transaction splits and applies the missing investment sequence. A database already on the investment epic applies only the missing split file. Both paths are tested with existing rows, both history markers and valid foreign keys. There are 25 migration files through prefix 024. The next new migration is 025. Do not rename either existing 017 or edit its schema SQL to resolve the shared prefix.
 
 ### Upgrading through migration 024
 

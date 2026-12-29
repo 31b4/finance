@@ -138,3 +138,10 @@ export function useFinanceWorkers({ migrateBeforeEach = true, apiVars = {} }: {
     },
   }
 }
+
+// Compare every pre-upgrade column except the transaction preference retired in 024.
+export async function retainedColumns(db: D1Database, table: string) {
+  const { results } = await db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>()
+  return results.map(column => column.name)
+    .filter(name => table !== 'transactions' || name !== 'exclude_from_estimate')
+}

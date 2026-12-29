@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
-import { migrate, useFinanceWorkers } from './harness'
+import { migrate, retainedColumns, useFinanceWorkers } from './harness'
 import { EXPORT_TABLES } from '../../shared/data-export'
 const f=useFinanceWorkers({migrateBeforeEach:false})
-it('upgrades 019 without changing old columns, rowids, timestamps, costs, cash or revision; baselines prove no earlier values',async()=>{
+it('upgrades 019 without changing retained columns, rowids, timestamps, costs, cash or revision; baselines prove no earlier values',async()=>{
   await migrate(f.db,19); await f.seed()
   await f.db.batch([
     f.db.prepare("INSERT INTO accounts (id,name,type,balance,currency,asset_type,pricing_method,updated_at) VALUES ('manual','Legacy total','investment',500,'HUF','manual','manual',1)"),
@@ -14,7 +14,7 @@ it('upgrades 019 without changing old columns, rowids, timestamps, costs, cash o
   ])
   const snapshots=[]
   for(const table of EXPORT_TABLES.filter(t=>t!=='investment_valuations')) {
-    const columns=(await f.db.prepare(`PRAGMA table_info(${table})`).all<{name:string}>()).results.map(c=>c.name)
+    const columns = await retainedColumns(f.db, table)
     snapshots.push({table,columns,rows:(await f.db.prepare(`SELECT rowid,${columns.join(',')} FROM ${table} ORDER BY rowid`).all()).results})
   }
   const day=await f.db.prepare("SELECT date('now') AS today").first<string>('today')
