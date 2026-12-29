@@ -58,6 +58,108 @@ describe('InteractiveAreaChart', () => {
     expect(container.innerHTML).not.toMatch(/NaN|Infinity/)
   })
 
+  it('blends weighted accents along the original curve even for a subpixel-wide day', () => {
+    const data = [
+      { date: '2023-01-01', value: 500 },
+      { date: '2026-10-10', value: 400 },
+      { date: '2026-10-11', value: 100 },
+      { date: '2026-10-12', value: 110 },
+    ]
+    const { container, rerender } = render(<InteractiveAreaChart {...props} color="blue" data={data} />)
+    const primary = container.querySelector('[data-series=value]')!
+    const original = primary.querySelector('path[fill=none]')!.getAttribute('d')!
+    const [, before, drop] = original.split(' C')
+    const [x1, y1] = before.split(' ').slice(-2).map(Number)
+    const [x2, y2] = drop.split(' ').slice(-2).map(Number)
+    expect(x2 - x1).toBeLessThan(1)
+    const accents = [{ color: 'red', weight: 200 }, { color: 'gold', weight: 100 }]
+    rerender(<InteractiveAreaChart {...props} color="blue" data={data.map((point, i) => i === 2 ? { ...point, accents } : point)} />)
+    const [base, overlay] = primary.querySelectorAll('path[fill=none]')
+    expect(base).toHaveAttribute('d', original)
+    expect(overlay).toHaveAttribute('d', `M${x1} ${y1} C${drop}`)
+    const gradient = overlay.parentElement!.querySelector('linearGradient')!
+    expect(overlay).toHaveAttribute('stroke', `url(#${gradient.id})`)
+    expect(gradient).toHaveAttribute('gradientUnits', 'userSpaceOnUse')
+    expect(['x1', 'y1', 'x2', 'y2'].map(key => Number(gradient.getAttribute(key)))).toEqual([x1, y1, x2, y2])
+    const stops = [...gradient.querySelectorAll('stop')]
+    expect(stops.map(stop => stop.getAttribute('stop-color'))).toEqual(['blue', 'red', 'red', 'gold', 'gold', 'blue'])
+    const offsets = stops.map(stop => Number(stop.getAttribute('offset')))
+    expect(offsets.every((offset, i) => !i || offset > offsets[i - 1])).toBe(true)
+    expect((offsets[2] + offsets[3]) / 2).toBeCloseTo(2 / 3)
+
+    const [red, gold] = primary.querySelectorAll('ellipse')
+    const hues = primary.querySelectorAll('radialGradient')
+    expect([...hues].map(hue => hue.firstElementChild!.getAttribute('stop-color'))).toEqual(['red', 'gold'])
+    expect(red).toHaveAttribute('fill', `url(#${hues[0].id})`)
+    expect(gold).toHaveAttribute('fill', `url(#${hues[1].id})`)
+    expect(Number(red.getAttribute('cy'))).toBeLessThan(Number(gold.getAttribute('cy')))
+    expect(Number(gold.getAttribute('rx'))).toBeGreaterThan(1)
+    const area = (spot: Element) => Number(spot.getAttribute('rx')) * Number(spot.getAttribute('ry'))
+    expect(area(red) / area(gold)).toBeCloseTo(2)
+  })
+
+  it('clips the dotted fill to each actual area and fades the dots out at the baseline', () => {
+    const accents = [{ color: 'red', weight: 2 }, { color: 'gold', weight: 1 }]
+    const data = [200, 150, 100, null, 200, 125, 100].map((value, i) => ({
+      date: '2026-10-0' + (i + 1), value, accents, projected: i === 6,
+    }))
+    const { container, rerender } = render(<InteractiveAreaChart {...props} data={data} />)
+    const layers = container.querySelectorAll('[data-series=value] g[pointer-events=none]')
+    expect(layers).toHaveLength(2)
+    for (const [i, layer] of layers.entries()) {
+      const shape = layer.querySelector('mask path')!
+      const area = layer.parentElement!.querySelector('path')!
+      expect(shape).toHaveAttribute('d', area.getAttribute('d'))
+      expect(layer.querySelector('g[mask]')).toHaveAttribute('mask', `url(#${shape.parentElement!.id})`)
+      const pattern = layer.querySelector('pattern')!
+      expect(pattern.querySelectorAll('circle')).toHaveLength(1)
+      expect(layer.querySelector('mask rect')).toHaveAttribute('fill', `url(#${pattern.id})`)
+      const fade = layer.querySelector('linearGradient')!
+      expect(shape).toHaveAttribute('fill', `url(#${fade.id})`)
+      expect(fade).toHaveAttribute('y1', '0')
+      expect(fade).toHaveAttribute('y2', '1')
+      expect(fade.lastElementChild).toHaveAttribute('stop-opacity', '0')
+      expect(layer.querySelectorAll('radialGradient')).toHaveLength(2)
+      expect(layer.querySelectorAll('ellipse')).toHaveLength(i === 0 ? 4 : 2)
+    }
+    expect(container.querySelector('path[stroke-dasharray="5 4"]')!.parentElement!.querySelector('pattern')).toBeNull()
+    rerender(<InteractiveAreaChart {...props} />)
+    expect(container.querySelector('pattern, mask, ellipse')).toBeNull()
+  })
+
+  it('keeps ordinary transfer shares neutral and softens tightly spaced highlights', () => {
+    const accents = [{ color: 'green', weight: 1 }, { color: 'blue', weight: 1 }]
+    const data = Array.from({ length: 31 }, (_, i) => ({
+      date: `2026-10-${String(i + 1).padStart(2, '0')}`, value: i, accents,
+    }))
+    const { container, rerender } = render(<InteractiveAreaChart {...props} color="blue" data={data.slice(0, 2)} />)
+    const size = () => Number(container.querySelector('ellipse')!.getAttribute('rx'))
+    const sparse = size()
+    rerender(<InteractiveAreaChart {...props} color="blue" data={data} />)
+    expect(container.querySelectorAll('ellipse')).toHaveLength(30)
+    expect(container.querySelectorAll('pattern')).toHaveLength(1)
+    expect(container.querySelectorAll('radialGradient')).toHaveLength(1)
+    expect(container.querySelector('radialGradient stop')).toHaveAttribute('stop-color', 'green')
+    expect(size()).toBeLessThan(sparse)
+    rerender(<InteractiveAreaChart {...props} color="blue" data={data} hidden />)
+    expect(container.querySelector('svg')).toBeNull()
+  })
+
+  it('only accents actual moves and preserves gaps, flat closes, trend and projections', () => {
+    const accents = [{ color: 'green', weight: 1 }]
+    const data = [
+      ...points,
+      { date: '2026-10-12', value: 200, reference: 110 },
+      { date: '2026-10-13', value: 250, reference: 120, projected: true },
+    ].map(point => ({ ...point, accents }))
+    const { container } = render(<InteractiveAreaChart {...props} data={data} reference={{ label: 'Trend', color: 'gray' }} />)
+    expect(container.querySelectorAll('path[data-observation]')).toHaveLength(1)
+    expect(container.querySelectorAll('[data-series=value] ellipse')).toHaveLength(1)
+    expect(container.querySelectorAll('[data-series=value] path[stroke-dasharray="5 4"]')).toHaveLength(1)
+    expect(container.querySelectorAll('[data-series=reference] path[stroke=gray]')).toHaveLength(2)
+    expect(container.innerHTML).not.toMatch(/NaN|Infinity/)
+  })
+
   it('removes values, chart geometry and accessible financial labels in privacy mode', () => {
     const { container, rerender } = render(<InteractiveAreaChart {...props} />)
     fireEvent.keyDown(screen.getByRole('slider'), { key: 'Home' })

@@ -112,6 +112,50 @@ describe('Analytics Projected mode', () => {
     expect(screen.getByText(/unavailable until exchange rates recover/)).toBeInTheDocument()
   })
 
+  it('gives long ranges a separate trend row and restores the combined breakdown for Month', () => {
+    localStorage.setItem('analytics-widget-visibility', JSON.stringify({
+      'cash-balance-trend': true, 'spending-breakdown': true, 'income-breakdown': true,
+    }))
+    render(<Analytics accounts={accounts} categories={[
+      { id: 'food', name: 'Groceries', type: 'expense' },
+      { id: 'pay', name: 'Salary', type: 'income' },
+    ]} transactions={[
+      { ...posted, category_id: 'pay', description: 'Paycheck' },
+      { ...posted, id: 'purchase', category_id: 'food', amount: -20, description: 'Market' },
+    ]} />)
+    const switcher = () => screen.queryByRole('group', { name: 'Breakdown type' })
+    expect(switcher()).toBeVisible()
+    for (const range of ['1Y', 'All']) {
+      fireEvent.click(within(screen.getByTestId('cash-trend')).getByRole('button', { name: range }))
+      expect(switcher()).toBeNull()
+      const spending = screen.getByRole('region', { name: 'Spending by category' })
+      const earnings = screen.getByRole('region', { name: 'Income by category' })
+      expect(screen.getByTestId('cash-trend').nextElementSibling).toBe(spending.parentElement)
+      expect(spending.parentElement).toHaveClass('lg:grid-cols-2')
+      expect(spending.nextElementSibling).toBe(earnings)
+      fireEvent.click(within(spending).getByRole('button', { name: /Groceries/ }))
+      expect(screen.getByRole('dialog', { name: 'Groceries' })).toHaveTextContent('Market')
+      fireEvent.keyDown(document, { key: 'Escape' })
+      fireEvent.click(within(earnings).getByRole('button', { name: /Salary/ }))
+      expect(screen.getByRole('dialog', { name: 'Salary' })).toHaveTextContent('Paycheck')
+      fireEvent.keyDown(document, { key: 'Escape' })
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Month' }))
+    expect(switcher()).toBeVisible()
+    expect(screen.queryByText('Salary')).toBeNull()
+  })
+
+  it('keeps only the enabled breakdown when viewing a year without the cash chart', () => {
+    localStorage.setItem('analytics-widget-visibility', JSON.stringify({
+      'cash-balance-trend': false, 'spending-breakdown': false, 'income-breakdown': true,
+    }))
+    renderAnalytics()
+    fireEvent.click(screen.getByRole('button', { name: 'Year' }))
+    expect(screen.queryByTestId('cash-trend')).toBeNull()
+    expect(screen.queryByText('Spending by category')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Income by category' })).toBeVisible()
+  })
+
   it('applies the chart range pill to the page filters and returns projected data to Actual in one update', () => {
     localStorage.setItem('analytics-widget-visibility', JSON.stringify({ 'cash-balance-trend': true }))
     const onFiltersChange = vi.fn()
@@ -286,6 +330,25 @@ describe('Analytics Projected mode', () => {
       { date: '2026-09-10', balance: 1000 },
       { date: '2026-09-15', balance: 1000 },
     ])
+    expect(points[1].activity).toEqual({ income: 0, expenses: 0, invested: 0, sold: 0, transfers: -200 })
+  })
+
+  it('classifies buys and sales from the full ledger while scoping and converting only the visible cash legs', () => {
+    localStorage.setItem('analytics-widget-visibility', JSON.stringify({ 'cash-balance-trend': true }))
+    render(<Analytics accounts={[
+      { ...accounts[0], type: 'cash', currency: 'EUR' }, accounts[1],
+      { ...accounts[0], id: 'savings', type: 'cash' },
+    ]} categories={[]} exchangeRates={{ EUR: 0.0025 }} transactions={[
+      { ...posted, id: 'buy-payment', amount: -20, linked_transaction_id: 'buy' },
+      { id: 'buy', account_id: 'investment', date: posted.date, amount: 25, linked_transaction_id: 'buy-payment' },
+      { ...posted, id: 'proceeds', amount: 15, linked_transaction_id: 'sale' },
+      { id: 'sale', account_id: 'investment', date: posted.date, amount: -16, linked_transaction_id: 'proceeds' },
+      { ...posted, id: 'savings-income', account_id: 'savings' },
+    ]} />)
+    const latest = () => JSON.parse(screen.getByTestId('cash-trend').getAttribute('data-points')!).at(-1)
+    expect(latest()).toMatchObject({ balance: 40100, activity: { income: 100, invested: -8000, sold: 6000 } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Analytics account' }), { target: { value: 'cash' } })
+    expect(latest()).toMatchObject({ balance: 40000, activity: { income: 0, expenses: 0, invested: -8000, sold: 6000, transfers: 0 } })
   })
 
   it('rebuilds per-account trends from the whole ledger and opens month views on the 1st', () => {
