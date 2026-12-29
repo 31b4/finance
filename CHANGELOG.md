@@ -1,39 +1,52 @@
 # Changelog
 
-This file covers every published [GitHub release](https://github.com/31b4/finance/releases) through **v4.4.1**, newest first. Release dates are GitHub publication dates in UTC. Entries summarize the release notes, linked pull requests, and changes between tags.
+This file covers every published [GitHub release](https://github.com/31b4/finance/releases) through **v4.5**, newest first. Release dates are GitHub publication dates in UTC. Entries summarize the release notes, linked pull requests, and changes between tags.
 
 Intermediate package/UI version bumps are grouped under the next published GitHub release, rather than presented as separately published releases. The former README's **v1.6.3** notes are retained under v1.7, the release that included them.
 
 ## Unreleased
 
-- Each ordinary PR into main increments the application patch version. Milestone releases reset it to zero. [#243](https://github.com/31b4/finance/issues/243)
+## v4.5 — 2026-12-29
 
-## v4.4.1 — 2026-12-21
-
-[GitHub release](https://github.com/31b4/finance/releases/tag/v4.4.1) · [Compare v4.4…v4.4.1](https://github.com/31b4/finance/compare/v4.4...v4.4.1)
+[GitHub release](https://github.com/31b4/finance/releases/tag/v4.5) · [Compare v4.4…v4.5](https://github.com/31b4/finance/compare/v4.4...v4.5)
 
 ### Highlights
 
-- Match a statement entry to a scheduled payment through MCP without creating a duplicate. You still decide when to post it.
-- Preview the amount and date before undoing an edit, all the way back to the original estimate.
+- Match a statement payment to a recurring bill through MCP, review the change and decide when to post it in Finance Manager.
+- Select a move on the 90-day forecast to see which payments or plans explain it.
+- Compare the same quarter across years and see what drove large changes in cash.
 
 ### Added
 
-- MCP clients can propose the actual amount and payment date for a due recurring payment. Approving the preview updates the pending projection. The balance changes only when you confirm in Finance Manager. [#240](https://github.com/31b4/finance/pull/240)
-- Needs review labels recurring payments and marks edits made via MCP. Revert shows the current and restored amounts side by side, with the source and dates below. You can undo unsaved typing and up to 20 saved changes, then return to the original estimate. [#240](https://github.com/31b4/finance/pull/240)
+- MCP can propose the actual amount and date for a due recurring payment without creating a duplicate. Approval updates the projection. Only in-app confirmation changes the balance. [#240](https://github.com/31b4/finance/pull/240)
+- Needs review identifies recurring payments and MCP edits. Preview the amount and date before undoing an edit, step back through up to 20 saved changes or restore the original estimate. [#240](https://github.com/31b4/finance/pull/240)
+- Preview and approve changes to recurring schedules and ordinary Upcoming payments in chat. You can also create or rename categories and set emoji. A schedule can post future payments automatically, so check the posting mode before approving. [#248](https://github.com/31b4/finance/pull/248)
+- Select a colored forecast segment to see the day's expected balance, range and individual events with amounts, sources and confidence. Future plans carry forward for reassessment in the next report. [#258](https://github.com/31b4/finance/pull/258)
+- Choose a quarter in Analytics and switch years to compare the same months. For a quarter in progress, the comparison stops at the equivalent date last year. [#250](https://github.com/31b4/finance/pull/250)
 
 ### Changed
 
-- Documentation and contributor instructions now point to the transferred repository at `31b4/finance`. [#237](https://github.com/31b4/finance/pull/237)
-- Bumped the application version shown below Settings in the sidebar and returned by the API to **4.4.1**.
+- Cash Balance Trend highlights income in green, spending in red and investment activity in amber. Year and All Time give the chart a full row and show spending and income breakdowns together. [#254](https://github.com/31b4/finance/pull/254), [#256](https://github.com/31b4/finance/pull/256)
+- On desktop, the selected day's transactions use the full height of the calendar before scrolling. [#260](https://github.com/31b4/finance/pull/260)
+- Documentation now points to `31b4/finance`. This release includes the unpublished v4.4.1 changes. CI now checks that ordinary pull requests to main increment the patch once. [#237](https://github.com/31b4/finance/pull/237), [#242](https://github.com/31b4/finance/pull/242), [#244](https://github.com/31b4/finance/pull/244)
+- Settings and the API version endpoint now report **4.5.0**.
 
 ### Fixed
 
-- Opening the dashboard editor now carries over the actual amount you typed inline. Cancelling leaves your draft intact. [#240](https://github.com/31b4/finance/pull/240)
+- Recurring totals include the full eligible calendar even when payment details span several pages. Forecasts respect occurrence limits and transfer locks, and count only the sides of transfers that affect liquid cash. [#247](https://github.com/31b4/finance/pull/247)
+- The Dashboard editor keeps the amount typed inline, including when you cancel and return to the draft. [#240](https://github.com/31b4/finance/pull/240)
+- Analytics summary cards name the comparison period. Expense changes stay red even when spending falls, and zero changes stay neutral. [#263](https://github.com/31b4/finance/pull/263)
+
+### Removed
+
+- Retired `GET /dashboard/spending-estimate`, its transaction checkbox and the corresponding API, MCP and CSV fields. AI forecasts and recurring payment estimates remain available. [#261](https://github.com/31b4/finance/pull/261)
 
 ### Migration and upgrade notes
 
-- Apply `023-recurring-revert.sql` before updating the API and MCP Workers. It stores undo history for pending recurring payments. Older edits can revert directly to the original estimate and scheduled date. JSON exports now report schema `023-recurring-revert`. [#240](https://github.com/31b4/finance/pull/240)
+- Pause writes and apply pending migrations in order before updating the API and MCP Workers together. Older Workers require the column removed by 024. Avoid rolling back Worker code alone. [#261](https://github.com/31b4/finance/pull/261)
+  - `023-recurring-revert.sql` stores undo history for pending recurring payments. Older edits can revert directly to the original estimate and date. [#240](https://github.com/31b4/finance/pull/240)
+  - `024-remove-spending-estimate.sql` discards obsolete checkbox values while preserving payments, splits, balances and audit history. [#261](https://github.com/31b4/finance/pull/261)
+- Refresh MCP tool definitions and recreate stale correction previews. CSV importers should match columns by name and accept files without the old final column. Existing backups keep their original fields. [#248](https://github.com/31b4/finance/pull/248), [#261](https://github.com/31b4/finance/pull/261)
 
 ## v4.4 — 2026-12-19
 
