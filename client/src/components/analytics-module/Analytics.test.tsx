@@ -112,6 +112,50 @@ describe('Analytics Projected mode', () => {
     expect(screen.getByText(/unavailable until exchange rates recover/)).toBeInTheDocument()
   })
 
+  it('gives long ranges a separate trend row and restores the combined breakdown for Month', () => {
+    localStorage.setItem('analytics-widget-visibility', JSON.stringify({
+      'cash-balance-trend': true, 'spending-breakdown': true, 'income-breakdown': true,
+    }))
+    render(<Analytics accounts={accounts} categories={[
+      { id: 'food', name: 'Groceries', type: 'expense' },
+      { id: 'pay', name: 'Salary', type: 'income' },
+    ]} transactions={[
+      { ...posted, category_id: 'pay', description: 'Paycheck' },
+      { ...posted, id: 'purchase', category_id: 'food', amount: -20, description: 'Market' },
+    ]} />)
+    const switcher = () => screen.queryByRole('group', { name: 'Breakdown type' })
+    expect(switcher()).toBeVisible()
+    for (const range of ['1Y', 'All']) {
+      fireEvent.click(within(screen.getByTestId('cash-trend')).getByRole('button', { name: range }))
+      expect(switcher()).toBeNull()
+      const spending = screen.getByRole('region', { name: 'Spending by category' })
+      const earnings = screen.getByRole('region', { name: 'Income by category' })
+      expect(screen.getByTestId('cash-trend').nextElementSibling).toBe(spending.parentElement)
+      expect(spending.parentElement).toHaveClass('lg:grid-cols-2')
+      expect(spending.nextElementSibling).toBe(earnings)
+      fireEvent.click(within(spending).getByRole('button', { name: /Groceries/ }))
+      expect(screen.getByRole('dialog', { name: 'Groceries' })).toHaveTextContent('Market')
+      fireEvent.keyDown(document, { key: 'Escape' })
+      fireEvent.click(within(earnings).getByRole('button', { name: /Salary/ }))
+      expect(screen.getByRole('dialog', { name: 'Salary' })).toHaveTextContent('Paycheck')
+      fireEvent.keyDown(document, { key: 'Escape' })
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Month' }))
+    expect(switcher()).toBeVisible()
+    expect(screen.queryByText('Salary')).toBeNull()
+  })
+
+  it('keeps only the enabled breakdown when viewing a year without the cash chart', () => {
+    localStorage.setItem('analytics-widget-visibility', JSON.stringify({
+      'cash-balance-trend': false, 'spending-breakdown': false, 'income-breakdown': true,
+    }))
+    renderAnalytics()
+    fireEvent.click(screen.getByRole('button', { name: 'Year' }))
+    expect(screen.queryByTestId('cash-trend')).toBeNull()
+    expect(screen.queryByText('Spending by category')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Income by category' })).toBeVisible()
+  })
+
   it('applies the chart range pill to the page filters and returns projected data to Actual in one update', () => {
     localStorage.setItem('analytics-widget-visibility', JSON.stringify({ 'cash-balance-trend': true }))
     const onFiltersChange = vi.fn()

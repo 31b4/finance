@@ -1,22 +1,25 @@
+import { ReviewLayout } from './ReviewLayout'
 import { useState } from 'react'
+import type { TimePeriod } from './types'
 import { loadWidgetVisibility, type WidgetId } from './widgetConfig'
 import type { SkeletonAccount as Account } from '../common/Skeleton'
 import { Panel, Heading, Rows, Summary, Chart } from '../common/WidgetSkeletons'
 import { Skeleton } from '../common/Skeleton'
 
-export function AnalyticsSkeleton({ accounts }: { accounts?: Account[] }) {
+export function AnalyticsSkeleton({ accounts, period = 'month' }: { accounts?: Account[]; period?: TimePeriod }) {
   const [visibility] = useState(loadWidgetVisibility)
   const visible = (widget: WidgetId) => Boolean(visibility[widget])
   const cashAccounts = accounts?.filter(account => account.type !== 'investment')
   const accountCount = cashAccounts?.length ?? 1
+  const showTrend = visible('cash-balance-trend') && (!accounts || cashAccounts?.some(account => !account.exclude_from_cash_balance))
   return <div className="space-y-6">
     <div className="flex items-center justify-between"><Skeleton className="h-3 w-28" /><Skeleton className="h-8 w-24 rounded-lg" /></div>
     <div className="flex flex-wrap gap-2 py-2.5"><Skeleton className="h-10 w-full rounded-xl min-[430px]:w-60" /><Skeleton className="h-10 w-full rounded-xl min-[430px]:w-44" /></div>
     {visible('summary-cards') && <Summary kind="analytics" />}
+    <ReviewLayout period={period} trend={showTrend && <Chart widget="cash-balance-trend" />}
+      spending={visible('spending-breakdown')} income={visible('income-breakdown')}
+      renderBreakdown={({ spending }) => <Panel widget={spending ? 'spending-breakdown' : 'income-breakdown'}><Rows /></Panel>} />
     <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
-      {visible('cash-balance-trend') && (!accounts || cashAccounts?.some(account => !account.exclude_from_cash_balance)) && <Chart widget="cash-balance-trend" />}
-      {(visible('income-breakdown') || visible('spending-breakdown')) &&
-        <Panel widget={visible('spending-breakdown') ? 'spending-breakdown' : 'income-breakdown'}><Rows /></Panel>}
       {visible('income-chart') && <Chart widget="income-chart" kind="bars" />}
       {visible('expenses-chart') && <Chart widget="expenses-chart" kind="bars" />}
       {visible('income-expenses-trend') && <Chart widget="income-expenses-trend" />}

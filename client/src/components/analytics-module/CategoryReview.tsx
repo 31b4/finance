@@ -73,7 +73,9 @@ export function CategoryReview({ review, currency, spending, income, paired, onO
   const ordered = hidden ? [...rows].sort((a, b) => a.name.localeCompare(b.name))
     : byChange ? [...rows].sort((a, b) => change(b) - change(a)) : rows
   const peak = rows.reduce((max, row) => Math.max(max, row.current.value, row.previous?.value ?? 0), 1)
-  return <section aria-label="Category breakdown" className="min-w-0 rounded-2xl border bg-card px-4 py-4 sm:px-5 xl:flex xl:flex-col">
+  const title = side === 'expense' ? 'Spending by category' : 'Income by category'
+  return <section aria-label={income && spending ? 'Category breakdown' : title}
+    className={cn('min-w-0 rounded-2xl border bg-card px-4 py-4 sm:px-5', paired && 'xl:flex xl:flex-col')}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       {income && spending ? <div role="group" aria-label="Breakdown type" className="flex rounded-lg bg-secondary/60 p-1">
         {(['expense', 'income'] as const).map(type => <button key={type} type="button" aria-pressed={side === type}
@@ -81,7 +83,7 @@ export function CategoryReview({ review, currency, spending, income, paired, onO
           className={cn('rounded-md px-3 py-1.5 text-[13px] font-medium', type === side ? 'bg-card shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
           {type === 'expense' ? 'Spending' : 'Income'}
         </button>)}
-      </div> : <h3 className="text-sm font-semibold">{side === 'expense' ? 'Spending' : 'Income'} by category</h3>}
+      </div> : <h3 className="text-sm font-semibold">{title}</h3>}
       {!hidden && review.previous && rows.length > 1 && <button type="button" className="inline-flex items-center gap-1.5 py-2 text-xs text-muted-foreground hover:text-foreground"
         aria-label="Sort categories by biggest change" aria-pressed={sortChanges} onClick={() => setSortChanges(!sortChanges)}>
         <ArrowDownUp className="size-3.5" /><span className="max-[370px]:sr-only">{sortChanges ? 'Biggest change' : 'Largest first'}</span>
