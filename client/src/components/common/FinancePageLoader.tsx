@@ -1,14 +1,17 @@
 import type { SkeletonAccount as Account } from './Skeleton'
 import { DashboardSkeleton } from '../dashboard-module/DashboardSkeleton'
+import type { TimePeriod } from '../analytics-module/types'
 import { AnalyticsSkeleton } from '../analytics-module/AnalyticsSkeleton'
 import { InvestmentsSkeleton } from '../investments-module/InvestmentsSkeleton'
 import { Chart, Heading, Panel, Rows } from './WidgetSkeletons'
 import { Skeleton } from './Skeleton'
 
-export function FinancePageLoader({ view = 'dashboard', accounts, calendar = false }: { view?: string; accounts?: Account[]; calendar?: boolean }) {
+export function FinancePageLoader({ view = 'dashboard', accounts, calendar = false, analyticsPeriod }: {
+  view?: string; accounts?: Account[]; calendar?: boolean; analyticsPeriod?: TimePeriod
+}) {
   return <div role="status" aria-label="Loading your finances" aria-busy="true">
     <div aria-hidden="true">
-      {view === 'analytics' ? <AnalyticsSkeleton accounts={accounts} />
+      {view === 'analytics' ? <AnalyticsSkeleton accounts={accounts} period={analyticsPeriod} />
         : view === 'investments' ? <InvestmentsSkeleton accounts={accounts} />
         : view === 'dashboard' ? <DashboardSkeleton accounts={accounts} calendar={calendar} />
         : view === 'recurring' ? <div className="space-y-5">

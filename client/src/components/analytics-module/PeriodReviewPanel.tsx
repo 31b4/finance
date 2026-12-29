@@ -1,3 +1,4 @@
+import { ReviewLayout } from './ReviewLayout'
 import { useState, type ReactNode } from 'react'
 import { CategoryReview } from './CategoryReview'
 import { ReviewDetails } from './ReviewDetails'
@@ -23,10 +24,8 @@ export function PeriodReviewPanel({ review, currency, summary, spending, income,
       </div>
       {summary && <SummaryCards review={review} currency={currency} onOpen={open} />}
     </div>
-    {spending || income ? <div className={trend ? 'grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]' : ''}>
-      {trend && <div className="order-last min-w-0 xl:order-first xl:flex xl:[&>*]:w-full">{trend}</div>}
-      <CategoryReview paired={!!trend} review={review} currency={currency} onOpen={open} spending={spending} income={income} />
-    </div> : trend}
+    <ReviewLayout period={review.period} trend={trend} spending={spending} income={income}
+      renderBreakdown={options => <CategoryReview {...options} review={review} currency={currency} onOpen={open} />} />
     {selected && <ReviewDetails review={review} currency={currency} row={selected} summary={detail.total} onClose={() => setDetail(undefined)} />}
   </>
 }
