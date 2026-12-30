@@ -6,6 +6,7 @@ import { appRoutes } from './navigation/routes'
 import { PrivacyProvider } from './context/PrivacyContext.tsx'
 import { AlertProvider } from './context/AlertContext.tsx'
 import { ThemeProvider } from './context/ThemeContext.tsx'
+import { LanguageProvider } from './context/LanguageContext.tsx'
 import { registerSW } from 'virtual:pwa-register'
 import { ApiSession } from './components/ApiSession'
 
@@ -28,12 +29,14 @@ const router = createBrowserRouter(appRoutes)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ThemeProvider>
-      <PrivacyProvider>
-        <AlertProvider>
-          <ApiSession><RouterProvider router={router} /></ApiSession>
-        </AlertProvider>
-      </PrivacyProvider>
-    </ThemeProvider>
+    <LanguageProvider>
+      <ThemeProvider>
+        <PrivacyProvider>
+          <AlertProvider>
+            <ApiSession><RouterProvider router={router} /></ApiSession>
+          </AlertProvider>
+        </PrivacyProvider>
+      </ThemeProvider>
+    </LanguageProvider>
   </StrictMode>,
 )

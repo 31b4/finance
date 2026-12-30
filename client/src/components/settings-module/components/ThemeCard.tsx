@@ -1,17 +1,20 @@
 import { SettingsSection } from './SettingsSection'
 import { useTheme, THEMES, type ThemeId } from '../../../context/ThemeContext'
+import { useLanguage } from '../../../context/LanguageContext'
 
 export function ThemeCard() {
   const { theme, setTheme, colorMode, setColorMode } = useTheme()
+  const { messages } = useLanguage()
+  const copy = messages.settings.appearance
 
   return (
-    <SettingsSection title="Appearance">
+    <SettingsSection className="settings-appearance" title={copy.title}>
       <div className="settings-row">
         <div>
-          <p className="text-sm font-medium">Display mode</p>
-          <p className="text-xs text-muted-foreground">Applies to every theme</p>
+          <p className="text-sm font-medium">{copy.displayMode}</p>
+          <p className="text-xs text-muted-foreground">{copy.displayModeDescription}</p>
         </div>
-        <div className="settings-segments" role="group" aria-label="Display mode">
+        <div className="settings-segments" role="group" aria-label={copy.displayMode}>
           {(['dark', 'light'] as const).map((mode) => (
             <button
               key={mode}
@@ -20,23 +23,24 @@ export function ThemeCard() {
               onClick={() => setColorMode(mode)}
               className={`rounded-md px-3 py-1.5 text-sm capitalize ${colorMode === mode ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}
             >
-              {mode}
+              {copy.displayModes[mode]}
             </button>
           ))}
         </div>
       </div>
       <div className="settings-divider p-4 lg:px-5 lg:pb-5">
-        <p className="settings-row-label">Color theme</p>
-        <p className="settings-description mb-3">Choose the colors used throughout the app.</p>
+        <p className="settings-row-label">{copy.colorTheme}</p>
+        <p className="settings-description mb-3">{copy.colorThemeDescription}</p>
         <div className="settings-themes">
           {THEMES.map((t) => {
             const preview = colorMode === 'light' ? t.lightPreview : t
+            const themeCopy = copy.themes[t.id]
             return (
               <ThemeSwatch
                 key={t.id}
                 themeId={t.id}
-                name={t.name}
-                description={t.description}
+                name={themeCopy.name}
+                description={themeCopy.description}
                 primaryColor={preview.primaryColor}
                 bgColor={preview.bgColor}
                 cardColor={preview.cardColor}
