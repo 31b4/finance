@@ -8,9 +8,12 @@ import {
   storeMenuVisibility
 } from '../settings.storage'
 import { useAlert } from '../../../context/AlertContext'
+import { useLanguage } from '../../../context/LanguageContext'
 
 export function NavigationCard() {
   const { showAlert } = useAlert()
+  const { messages } = useLanguage()
+  const copy = messages.settings.navigation
   const [menuVisibility, setMenuVisibility] = useState<Record<MenuKey, boolean>>(getStoredMenuVisibility)
   const [isSaving, setIsSaving] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
@@ -50,8 +53,8 @@ export function NavigationCard() {
       window.dispatchEvent(new Event(MENU_VISIBILITY_EVENT))
       showAlert({
         type: 'error',
-        title: 'Navigation not saved',
-        message: error instanceof Error ? error.message : 'Failed to save navigation settings.'
+        title: copy.saveErrorTitle,
+        message: error instanceof Error ? error.message : copy.saveErrorFallback
       })
     } finally {
       setIsSaving(false)
@@ -60,37 +63,33 @@ export function NavigationCard() {
 
   return (
     <SettingsSection
-      title="Navigation"
-      description="Hidden sections disappear from desktop and mobile navigation."
+      title={copy.title}
+      description={copy.description}
     >
-      {[
-        { key: 'dashboard', label: 'Dashboard', description: 'Always available as the app start page' },
-        { key: 'accounts', label: 'Accounts', description: 'Manage, archive, and restore accounts' },
-        { key: 'analytics', label: 'Analytics', description: 'Trends, charts, and insights' },
-        { key: 'investments', label: 'Investments', description: 'Portfolio and holdings' },
-        { key: 'recurring', label: 'Recurring', description: 'Scheduled transactions' }
-      ].map((item) => (
-        <div key={item.key} className="settings-row">
+      {(['dashboard', 'accounts', 'analytics', 'investments', 'recurring'] as const).map((key) => {
+        const item = copy.items[key]
+        return (
+        <div key={key} className="settings-row">
           <div className="space-y-1">
             <div className="text-sm font-medium">{item.label}</div>
             <div className="text-xs text-muted-foreground">{item.description}</div>
           </div>
-          {item.key === 'dashboard' ? (
-            <span className="shrink-0 text-xs text-muted-foreground">Always shown</span>
+          {key === 'dashboard' ? (
+            <span className="shrink-0 text-xs text-muted-foreground">{copy.alwaysShown}</span>
           ) : (
             <button
-              onClick={() => handleToggleMenu(item.key as MenuKey)}
+              onClick={() => handleToggleMenu(key)}
               disabled={isLoading || isSaving}
               className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 ${
-                menuVisibility[item.key as MenuKey] ? 'bg-primary' : 'bg-muted'
+                menuVisibility[key] ? 'bg-primary' : 'bg-muted'
               } disabled:cursor-not-allowed disabled:opacity-60`}
               role="switch"
-              aria-checked={menuVisibility[item.key as MenuKey]}
-              aria-label={`Toggle ${item.label}`}
+              aria-checked={menuVisibility[key]}
+              aria-label={copy.toggleSection(item.label)}
             >
               <span
                 className={`pointer-events-none inline-block h-5 w-5 transform rounded-full shadow ring-0 transition duration-200 ease-in-out ${
-                  menuVisibility[item.key as MenuKey]
+                  menuVisibility[key]
                     ? 'translate-x-5 bg-primary-foreground'
                     : 'translate-x-0 bg-foreground'
                 }`}
@@ -98,7 +97,8 @@ export function NavigationCard() {
             </button>
           )}
         </div>
-      ))}
+        )
+      })}
     </SettingsSection>
   )
 }

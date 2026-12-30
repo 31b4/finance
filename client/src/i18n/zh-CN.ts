@@ -1,0 +1,138 @@
+import type { Messages } from './en'
+
+export const zhCN: Messages = {
+  app: {
+    brandSubtitle: '自托管',
+    homeAriaLabel: 'Finance 首页',
+    skipToContent: '跳至主内容',
+    pageNotFound: '页面未找到',
+    searchLabel: '全局搜索',
+    searchButtonText: '搜索全部内容…',
+    mainNavAriaLabel: '主导航',
+    mobileNavAriaLabel: '移动端导航',
+    moreNavAriaLabel: '更多导航',
+    more: '更多',
+    newTransaction: '新建交易',
+    lightMode: '浅色模式',
+    darkMode: '深色模式',
+    switchToLightMode: '切换到浅色模式',
+    switchToDarkMode: '切换到深色模式',
+    showValues: '显示金额',
+    hideValues: '隐藏金额',
+    sections: {
+      dashboard: '概览',
+      accounts: '账户',
+      analytics: '分析',
+      investments: '投资',
+      recurring: '周期账单',
+      settings: '设置',
+    },
+    datasets: {
+      accounts: '账户',
+      transactions: '当期交易',
+      upcoming: '待发生交易',
+      history: '交易历史',
+      categories: '分类',
+      exchangeRates: '汇率',
+      forecasts: '财务预测',
+      netWorth: '净资产',
+      investment: '投资市值',
+      portfolio: '投资组合',
+    },
+  },
+  settings: {
+    title: '设置',
+    areasAriaLabel: '设置分区',
+    areas: {
+      general: '通用',
+      categories: '分类',
+      data: '数据导出',
+      advanced: '高级',
+      navigation: '导航',
+    },
+    advancedDescription: '维护工具，日常使用通常无需操作。',
+    language: {
+      title: '语言',
+      label: '界面语言',
+      description: '立即应用于已适配多语言的界面文本。',
+    },
+    appearance: {
+      title: '外观',
+      displayMode: '显示模式',
+      displayModeDescription: '适用于所有主题',
+      displayModes: {
+        dark: '深色',
+        light: '浅色',
+      },
+      colorTheme: '配色主题',
+      colorThemeDescription: '选择应用整体使用的配色方案。',
+      themes: {
+        emerald: {
+          name: '默认蓝',
+          description: '蓝色强调色的默认主题',
+        },
+        mono: {
+          name: '单色',
+          description: '中性表面搭配语义化强调色',
+        },
+        redfilter: {
+          name: '暗红护眼',
+          description: '红色调表面搭配语义化强调色',
+        },
+      },
+    },
+    privacy: {
+      title: '隐私',
+      hideOnStartup: '启动时隐藏',
+      description: '打开应用时默认隐藏的内容。顶栏眼睛图标可随时显示或隐藏所有数值。',
+      mobileHint: '顶栏眼睛图标可随时显示或隐藏所有数值。',
+      groupAriaLabel: '启动时隐私设置',
+      options: {
+        none: '不隐藏',
+        all: '全部金额',
+        networth: '仅净资产',
+      },
+    },
+    currency: {
+      title: '货币',
+      mainCurrency: '主货币',
+      description: '用于净资产、统计及各项汇总，其他币种账户将自动换算。',
+      saveNotice: (currency: string) => `汇总金额将以 ${currency} 显示，保存后应用将重新加载。`,
+      cancel: '取消',
+      saving: '保存中...',
+      save: '保存货币',
+      saveErrorTitle: '货币未保存',
+      saveErrorFallback: '无法保存主货币设置。',
+    },
+    navigation: {
+      title: '导航',
+      description: '隐藏的板块将从桌面端和移动端导航栏中移除。',
+      alwaysShown: '始终显示',
+      toggleSection: (label: string) => `切换${label}`,
+      saveErrorTitle: '导航设置未保存',
+      saveErrorFallback: '保存导航设置失败。',
+      items: {
+        dashboard: {
+          label: '概览',
+          description: '作为应用起始页始终可用',
+        },
+        accounts: {
+          label: '账户',
+          description: '管理、归档与恢复账户',
+        },
+        analytics: {
+          label: '分析',
+          description: '趋势、图表与收支洞察',
+        },
+        investments: {
+          label: '投资',
+          description: '投资组合与持仓明细',
+        },
+        recurring: {
+          label: '周期账单',
+          description: '周期性交易与转账计划',
+        },
+      },
+    },
+  },
+}

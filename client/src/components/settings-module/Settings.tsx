@@ -8,27 +8,31 @@ import { ScheduledTasksCard } from './components/ScheduledTasksCard'
 import { CacheManagementCard } from './components/CacheManagementCard'
 import { DataExportCard } from './components/DataExportCard'
 import { ThemeCard } from './components/ThemeCard'
+import { LanguageCard } from './components/LanguageCard'
 import { SettingsSection } from './components/SettingsSection'
+import { useLanguage } from '../../context/LanguageContext'
 import { useSettingsMobile } from './useSettingsMobile'
 import './settings.css'
 
 type Pane = 'general' | 'categories' | 'data' | 'advanced' | 'navigation'
-const areas = [
-  { id: 'general', label: 'General', icon: Settings2 },
-  { id: 'categories', label: 'Categories', icon: Tag },
-  { id: 'data', label: 'Data export', icon: Download },
-  { id: 'advanced', label: 'Advanced', icon: Wrench }
-] as const
 
 export default function Settings() {
+  const { messages } = useLanguage()
+  const copy = messages.settings
   const mobile = useSettingsMobile()
   const [pane, setPane] = useState<Pane>('general')
   const [categoryCount, setCategoryCount] = useState<number | null>(null)
   const mobileDetail = pane === 'categories' || pane === 'navigation'
+  const areas = [
+    { id: 'general', label: copy.areas.general, icon: Settings2 },
+    { id: 'categories', label: copy.areas.categories, icon: Tag },
+    { id: 'data', label: copy.areas.data, icon: Download },
+    { id: 'advanced', label: copy.areas.advanced, icon: Wrench }
+  ] as const
   return (
     <div className="settings-layout" data-pane={pane}>
-      <nav className="settings-sidebar" aria-label="Settings areas">
-        <h1>Settings</h1>
+      <nav className="settings-sidebar" aria-label={copy.areasAriaLabel}>
+        <h1>{copy.title}</h1>
         {areas.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -49,21 +53,22 @@ export default function Settings() {
           <div className="settings-mobile-back">
             <button type="button" onClick={() => setPane('general')}>
               <ChevronLeft className="h-5 w-5" />
-              Settings
+              {copy.title}
             </button>
           </div>
         )}
         <div className="settings-general">
           <ThemeCard />
+          <LanguageCard />
           <PrivacyCard />
           <CurrencySettingsCard />
           <div className="settings-mobile-links settings-group">
             <button type="button" onClick={() => setPane('navigation')}>
-              <span>Navigation</span>
+              <span>{copy.areas.navigation}</span>
               <ChevronRight className="h-4 w-4" />
             </button>
             <button type="button" onClick={() => setPane('categories')}>
-              <span>Categories</span>
+              <span>{copy.areas.categories}</span>
               <span className="settings-count">{categoryCount ?? '…'}</span>
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -80,8 +85,8 @@ export default function Settings() {
         </div>
         <div className="settings-advanced">
           <SettingsSection
-            title="Advanced"
-            description="Maintenance tools. You won’t need these in normal use."
+            title={copy.areas.advanced}
+            description={copy.advancedDescription}
           >
             <ScheduledTasksCard active={pane === 'advanced' || (mobile && !mobileDetail)} />
             <CacheManagementCard active={pane === 'advanced' || (mobile && !mobileDetail)} />

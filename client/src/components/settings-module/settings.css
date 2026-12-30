@@ -386,6 +386,10 @@
   .settings-section[aria-label='Appearance'] .settings-description,
   .settings-section[aria-label='Appearance'] .settings-row .text-xs,
   .settings-section[aria-label='Currency'] .settings-description,
+  .settings-appearance .settings-description,
+  .settings-appearance .settings-row .text-xs,
+  .settings-currency .settings-description,
+  .settings-language .settings-description,
   .settings-privacy-row .settings-description {
     display: none;
   }

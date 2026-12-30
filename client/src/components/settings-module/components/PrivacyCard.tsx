@@ -1,40 +1,34 @@
 import { usePrivacy, type PrivacyStartupMode } from '../../../context/PrivacyContext'
+import { useLanguage } from '../../../context/LanguageContext'
 import { SettingsSection } from './SettingsSection'
 
-const privacyOptions: Array<{ id: PrivacyStartupMode; label: string }> = [
-  { id: 'none', label: 'Nothing' },
-  { id: 'all', label: 'Everything' },
-  { id: 'networth', label: 'Net worth' }
-]
+const privacyOptionIds: PrivacyStartupMode[] = ['none', 'all', 'networth']
 
 export function PrivacyCard() {
   const { privacyStartupMode, setPrivacyStartupMode } = usePrivacy()
+  const { messages } = useLanguage()
+  const copy = messages.settings.privacy
   return (
-    <SettingsSection title="Privacy">
+    <SettingsSection title={copy.title}>
       <div className="settings-row settings-privacy-row">
         <div className="settings-row-copy">
-          <p className="settings-row-label">Hide on startup</p>
-          <p className="settings-description">
-            What stays hidden when you open the app. The eye icon in the header shows or hides every value at
-            any time.
-          </p>
+          <p className="settings-row-label">{copy.hideOnStartup}</p>
+          <p className="settings-description">{copy.description}</p>
         </div>
-        <div className="settings-segments" role="group" aria-label="Privacy setting on startup">
-          {privacyOptions.map(({ id, label }) => (
+        <div className="settings-segments" role="group" aria-label={copy.groupAriaLabel}>
+          {privacyOptionIds.map((id) => (
             <button
               key={id}
               type="button"
               aria-pressed={privacyStartupMode === id}
               onClick={() => setPrivacyStartupMode(id)}
             >
-              {label}
+              {copy.options[id]}
             </button>
           ))}
         </div>
       </div>
-      <p className="px-4 pb-4 text-xs text-muted-foreground lg:hidden">
-        The eye icon in the header shows or hides every value at any time.
-      </p>
+      <p className="px-4 pb-4 text-xs text-muted-foreground lg:hidden">{copy.mobileHint}</p>
     </SettingsSection>
   )
 }
